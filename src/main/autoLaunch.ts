@@ -1,7 +1,27 @@
 import { app } from 'electron';
+import os from 'os';
 
 import log from './logger';
-import { IS_LINUX } from './platform';
+import { IS_LINUX, IS_WINDOWS } from './platform';
+
+export function configureProcessPriority(): void {
+  if (!IS_WINDOWS) return;
+
+  try {
+    const inheritedPriority = os.getPriority();
+    if (inheritedPriority > os.constants.priority.PRIORITY_NORMAL) {
+      // Logon tasks and deployment shells can pass their background priority to the app.
+      // Restore it before the window or launched programs are initialized.
+      os.setPriority(os.constants.priority.PRIORITY_NORMAL);
+      log.info('Restored normal process priority at startup', {
+        scope: 'startup',
+        inheritedPriority,
+      });
+    }
+  } catch (error) {
+    log.warn('Failed to restore startup process priority', { scope: 'startup', error });
+  }
+}
 
 // Linux uses auto-launch library
 let autoLauncher: import('auto-launch') | null = null;

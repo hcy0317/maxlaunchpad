@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, Menu } from 'electron';
 
-import { configureAutoLaunch } from './autoLaunch';
+import { configureAutoLaunch, configureProcessPriority } from './autoLaunch';
 import { loadSettings } from './configStore';
 import { registerGlobalHotkey, unregisterGlobalHotkeys } from './hotkey';
 import { initIconService } from './iconService';
@@ -16,6 +16,8 @@ if (require('electron-squirrel-startup')) {
 }
 
 function initializeApp(): void {
+  configureProcessPriority();
+
   if (!app.requestSingleInstanceLock()) {
     log.info('Another instance is running, quitting...');
     app.quit();

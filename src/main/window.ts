@@ -19,6 +19,12 @@ import {
 import { loadSettings, saveSettings } from './configStore';
 import log from './logger';
 import { IS_LINUX } from './platform';
+import {
+  attachShowDiagnostics,
+  beginShowTrace,
+  markShowTrace,
+  measureShowCall,
+} from './showDiagnostics';
 
 declare const MAIN_WINDOW_WEBPACK_ENTRY: string;
 declare const MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY: string;
@@ -41,8 +47,13 @@ const DISPLAY_LAYOUT_METRICS = new Set(['bounds', 'workArea', 'scaleFactor']);
 const PROGRAMMATIC_RESIZE_GUARD_MS = 1000;
 const DISPLAY_TOPOLOGY_SETTLE_MS = 500;
 
-function getCursorDisplay(): Display {
-  return screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+function getCursorDisplay(traceId?: string, phase = 'display'): Display {
+  const point = measureShowCall(traceId, `${phase}.screen.getCursorScreenPoint`, () =>
+    screen.getCursorScreenPoint(),
+  );
+  return measureShowCall(traceId, `${phase}.screen.getDisplayNearestPoint`, () =>
+    screen.getDisplayNearestPoint(point),
+  );
 }
 
 function isValidWindowScaleBasis(size: WindowSize | null | undefined): size is WindowSize {
@@ -148,6 +159,18 @@ function clearPendingDisplayTopologyRestore(): void {
   }
 }
 
+function restoreLayoutAfterDisplayChange(win: BrowserWindow, traceId?: string): void {
+  try {
+    const bounds = measureShowCall(traceId, 'displayChange.window.getBounds', () => win.getBounds());
+    const display = measureShowCall(traceId, 'displayChange.screen.getDisplayMatching', () =>
+      screen.getDisplayMatching(bounds),
+    );
+    applyPreferredLayoutToDisplay(win, display, isLockWindowCenter, traceId);
+  } catch (error) {
+    log.error('Failed to adapt window after display change', { scope: 'window', error });
+  }
+}
+
 function scheduleDisplayTopologyRestore(): void {
   const win = getMainWindow();
   if (!win) {
@@ -159,18 +182,8 @@ function scheduleDisplayTopologyRestore(): void {
   displayTopologyRestoreTimer = setTimeout(() => {
     displayTopologyRestoreTimer = null;
     const currentWindow = getMainWindow();
-    if (!currentWindow) {
-      return;
-    }
-
-    try {
-      const display = screen.getDisplayMatching(currentWindow.getBounds());
-      applyPreferredLayoutToDisplay(currentWindow, display, isLockWindowCenter);
-    } catch (error) {
-      log.error('Failed to adapt window after display topology change', {
-        scope: 'window',
-        error,
-      });
+    if (currentWindow) {
+      restoreLayoutAfterDisplayChange(currentWindow);
     }
   }, DISPLAY_TOPOLOGY_SETTLE_MS);
 }
@@ -307,6 +320,7 @@ export function createMainWindow(): BrowserWindow {
   mainWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
 
   void mainWindow.loadURL(MAIN_WINDOW_WEBPACK_ENTRY);
+  attachShowDiagnostics(mainWindow);
 
   mainWindow.on('blur', () => {
     if (nativeDialogDepth > 0 || rendererModalAutoHideDepth > 0) {
@@ -394,32 +408,47 @@ export function createMainWindow(): BrowserWindow {
   return mainWindow;
 }
 
-export function getMainWindow(): BrowserWindow | null {
-  if (mainWindow && !mainWindow.isDestroyed()) {
+export function getMainWindow(traceId?: string): BrowserWindow | null {
+  if (
+    mainWindow &&
+    !measureShowCall(traceId, 'window.isDestroyed', () => mainWindow!.isDestroyed())
+  ) {
     return mainWindow;
   }
   return null;
 }
 
-function placeWindowOnCursorDisplay(win: BrowserWindow): void {
+function placeWindowOnCursorDisplay(win: BrowserWindow, traceId?: string): void {
+  clearPendingDisplayTopologyRestore();
   try {
-    applyPreferredLayoutToDisplay(win, getCursorDisplay(), true);
+    applyPreferredLayoutToDisplay(win, getCursorDisplay(traceId, 'position'), true, traceId);
   } catch (error) {
     log.error('Failed to center window', { scope: 'window', error });
   }
 }
 
-function applyZoomFactorIfChanged(win: BrowserWindow, zoomFactor: number): void {
-  if (Math.abs(win.webContents.getZoomFactor() - zoomFactor) < 0.000001) {
+function applyZoomFactorIfChanged(
+  win: BrowserWindow,
+  zoomFactor: number,
+  traceId?: string,
+  phase = 'zoom',
+): void {
+  const currentZoom = measureShowCall(traceId, `${phase}.webContents.getZoomFactor`, () =>
+    win.webContents.getZoomFactor(),
+  );
+  if (Math.abs(currentZoom - zoomFactor) < 0.000001) {
     return;
   }
-  win.webContents.setZoomFactor(zoomFactor);
+  measureShowCall(traceId, `${phase}.webContents.setZoomFactor`, () =>
+    win.webContents.setZoomFactor(zoomFactor),
+  );
 }
 
 function applyPreferredLayoutToDisplay(
   win: BrowserWindow,
   display: Display,
   centered: boolean,
+  traceId?: string,
 ): void {
   if (!preferredWindowSizeRatio || !preferredContentScaleRatio) {
     return;
@@ -434,8 +463,12 @@ function applyPreferredLayoutToDisplay(
   applyZoomFactorIfChanged(
     win,
     getContentZoomFactor(preferredContentScaleRatio, getDisplayBounds(display), displaySize),
+    traceId,
+    'position',
   );
-  const currentBounds = win.getBounds();
+  const currentBounds = measureShowCall(traceId, 'position.window.getBounds', () =>
+    win.getBounds(),
+  );
   const bounds = centered
     ? getCenteredWindowBounds(displaySize, display.workArea)
     : { ...currentBounds, ...displaySize };
@@ -448,7 +481,7 @@ function applyPreferredLayoutToDisplay(
     return;
   }
   suppressProgrammaticResizeNotifications(displaySize);
-  win.setBounds(bounds);
+  measureShowCall(traceId, 'position.window.setBounds', () => win.setBounds(bounds));
 }
 
 function handleMainWindowMoved(): void {
@@ -480,53 +513,26 @@ function handleDisplayMetricsChanged(
     return;
   }
 
-  applyPreferredLayoutToDisplay(win, display, isLockWindowCenter);
+  // Resolution, DPI and work-area events can describe the same display transition.
+  scheduleDisplayTopologyRestore();
 }
 
-function restoreConfiguredSizeForShow(win: BrowserWindow): void {
-  const currentDisplay = getCursorDisplay();
-  if (!preferredWindowSizeRatio || !preferredContentScaleRatio) {
-    return;
-  }
-  clearPendingWindowSizePersistence();
-  const displaySize = getWindowSizeFromRatio(
-    preferredWindowSizeRatio,
-    getDisplayBounds(currentDisplay),
-    currentDisplay.workArea,
-  );
-  applyZoomFactorIfChanged(
-    win,
-    getContentZoomFactor(preferredContentScaleRatio, getDisplayBounds(currentDisplay), displaySize),
-  );
-
+function restoreWindowStateForShow(win: BrowserWindow, traceId?: string): void {
   try {
-    const wasFullScreen = win.isFullScreen();
-    const wasMaximized = win.isMaximized();
+    const wasFullScreen = measureShowCall(traceId, 'restore.window.isFullScreen', () =>
+      win.isFullScreen(),
+    );
+    const wasMaximized = measureShowCall(traceId, 'restore.window.isMaximized', () =>
+      win.isMaximized(),
+    );
     if (wasFullScreen) {
-      win.setFullScreen(false);
+      measureShowCall(traceId, 'restore.window.setFullScreen', () => win.setFullScreen(false));
     }
     if (wasMaximized) {
-      win.unmaximize();
+      measureShowCall(traceId, 'restore.window.unmaximize', () => win.unmaximize());
     }
-
-    const [currentWidth, currentHeight] = win.getSize();
-    if (
-      !wasFullScreen &&
-      !wasMaximized &&
-      currentWidth === displaySize.width &&
-      currentHeight === displaySize.height
-    ) {
-      return;
-    }
-
-    suppressProgrammaticResizeNotifications(displaySize);
-    win.setSize(displaySize.width, displaySize.height);
   } catch (error) {
-    log.error('Failed to restore window size', {
-      scope: 'window',
-      size: displaySize,
-      error,
-    });
+    log.error('Failed to restore window state', { scope: 'window', error });
   }
 }
 
@@ -550,24 +556,42 @@ function notifyWindowHidden(win: BrowserWindow): void {
   }
 }
 
-export function showMainWindow(): void {
-  const win = getMainWindow() ?? createMainWindow();
+export function showMainWindow(
+  source = 'app',
+  requestedAt?: number,
+  existingTraceId?: string,
+): void {
+  const traceId = existingTraceId ?? beginShowTrace(source, requestedAt);
+  const win =
+    getMainWindow(traceId) ?? measureShowCall(traceId, 'window.createMainWindow', createMainWindow);
+  markShowTrace(traceId, 'windowReady');
 
   if (isLockWindowCenter) {
-    restoreConfiguredSizeForShow(win);
-    placeWindowOnCursorDisplay(win);
+    restoreWindowStateForShow(win, traceId);
+    // Apply the final size and position together; resizing first causes another native layout.
+    placeWindowOnCursorDisplay(win, traceId);
+    markShowTrace(traceId, 'sizeRestored');
+    markShowTrace(traceId, 'positioned');
+  } else if (displayTopologyRestoreTimer) {
+    clearPendingDisplayTopologyRestore();
+    restoreLayoutAfterDisplayChange(win, traceId);
   }
 
   // In drag-drop mode, use app.focus to force switch to the window's desktop (macOS only)
   if (isDragDropMode) {
-    app.focus({ steal: true });
+    measureShowCall(traceId, 'app.focus', () => app.focus({ steal: true }));
   }
 
-  win.show();
-  win.focus();
+  measureShowCall(traceId, 'window.show', () => win.show());
+  markShowTrace(traceId, 'showReturned');
+  measureShowCall(traceId, 'window.focus', () => win.focus());
+  markShowTrace(traceId, 'focusReturned');
 
   // Notify renderer that window is shown (for activeTabOnShow feature)
-  win.webContents.send(IPC_CHANNELS.WINDOW_SHOWN);
+  measureShowCall(traceId, 'webContents.send', () =>
+    win.webContents.send(IPC_CHANNELS.WINDOW_SHOWN, traceId),
+  );
+  markShowTrace(traceId, 'ipcSent');
 }
 
 export function hideMainWindow(): void {
@@ -672,7 +696,7 @@ export function setLockWindowCenter(enabled: boolean): void {
   const win = getMainWindow();
   if (win) {
     if (enabled) {
-      restoreConfiguredSizeForShow(win);
+      restoreWindowStateForShow(win);
       placeWindowOnCursorDisplay(win);
     }
     applyWindowInteractionPolicy(win);

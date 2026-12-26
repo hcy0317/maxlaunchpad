@@ -27,6 +27,39 @@ jest.mock('../../state/store', () => ({
 }));
 
 describe('useWindowBehavior', () => {
+  it('reports handler and double-frame checkpoints, and cancels frames on cleanup', () => {
+    let shown: ((id?: string) => void) | undefined;
+    const frames: FrameRequestCallback[] = [];
+    const raf = jest.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      frames.push(cb);
+      return frames.length;
+    });
+    const cancel = jest.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined);
+    const report = jest.fn();
+    const unsubscribe = jest.fn();
+    window.electronAPI = {
+      ...window.electronAPI,
+      reportWindowShowTrace: report,
+      onWindowShown: jest.fn((callback) => {
+        shown = callback;
+        return unsubscribe;
+      }),
+      onWindowSizeRatioChanged: jest.fn(() => jest.fn()),
+    };
+    const { unmount } = renderHook(() => useWindowBehavior());
+    act(() => shown!('trace-1'));
+    expect(report).toHaveBeenCalledWith('trace-1', 'rendererHandled');
+    act(() => frames[0](0));
+    expect(report).not.toHaveBeenCalledWith('trace-1', 'doubleRaf');
+    act(() => frames[1](16));
+    expect(report).toHaveBeenCalledWith('trace-1', 'doubleRaf');
+    unmount();
+    expect(unsubscribe).toHaveBeenCalled();
+    expect(cancel).toHaveBeenCalledWith(2);
+    raf.mockRestore();
+    cancel.mockRestore();
+  });
+
   it('stores main-process window updates as display ratios', () => {
     let ratioListener: ((width: number, height: number) => void) | undefined;
     window.electronAPI = {

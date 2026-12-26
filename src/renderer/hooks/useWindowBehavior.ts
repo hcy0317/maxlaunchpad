@@ -24,7 +24,8 @@ export function useWindowBehavior() {
 
   // Handle activeTabOnShow when window is shown
   useEffect(() => {
-    return window.electronAPI.onWindowShown(() => {
+    let frame = 0;
+    const unsubscribe = window.electronAPI.onWindowShown((traceId) => {
       const settings = settingsRef.current;
       if (settings) {
         const activeTabOnShow = settings.activeTabOnShow;
@@ -32,7 +33,20 @@ export function useWindowBehavior() {
           dispatch({ type: 'SET_ACTIVE_TAB', tabId: activeTabOnShow });
         }
       }
+      if (traceId) {
+        window.electronAPI.reportWindowShowTrace(traceId, 'rendererHandled');
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(() => {
+          frame = requestAnimationFrame(() => {
+            window.electronAPI.reportWindowShowTrace(traceId, 'doubleRaf');
+          });
+        });
+      }
     });
+    return () => {
+      unsubscribe();
+      cancelAnimationFrame(frame);
+    };
   }, [dispatch]);
 
   // Handle window ratio changes (will be saved by useConfigSync)

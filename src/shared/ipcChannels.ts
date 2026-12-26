@@ -50,6 +50,7 @@ export const IPC_CHANNELS = {
 
   // Window events (main -> renderer)
   WINDOW_SHOWN: 'window:shown',
+  WINDOW_SHOW_TRACE: 'window:show-trace',
   WINDOW_HIDDEN: 'window:hidden',
   WINDOW_SIZE_RATIO_CHANGED: 'window:size-ratio-changed',
 } as const;

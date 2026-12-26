@@ -55,8 +55,13 @@ const api = {
     ipcRenderer.invoke(IPC_CHANNELS.WINDOW_SET_AUTO_HIDE_SUSPENDED, suspended),
 
   // Window events (main -> renderer)
-  onWindowShown: (callback: () => void): (() => void) => {
-    const listener = () => callback();
+  reportWindowShowTrace: (id: string, stage: 'rendererHandled' | 'doubleRaf') =>
+    ipcRenderer.send(IPC_CHANNELS.WINDOW_SHOW_TRACE, id, stage),
+  onWindowShown: (callback: (traceId?: string) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, traceId?: string) => {
+      if (traceId) ipcRenderer.send(IPC_CHANNELS.WINDOW_SHOW_TRACE, traceId, 'preloadReceived');
+      callback(traceId);
+    };
     ipcRenderer.on(IPC_CHANNELS.WINDOW_SHOWN, listener);
     return () => {
       ipcRenderer.removeListener(IPC_CHANNELS.WINDOW_SHOWN, listener);

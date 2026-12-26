@@ -20,6 +20,10 @@ function launchAsAdmin(filePath: string, args: string[], cwd?: string): Promise<
       psCommand += ` -WorkingDirectory '${escapePS(cwd)}'`;
     }
 
+    // ShellExecute inherits the helper's scheduling class, including for RunAs.
+    // Normalize the helper before it creates the GUI process; raising it afterwards races startup.
+    psCommand = `[System.Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'Normal'; ${psCommand}`;
+
     const proc = spawn('powershell', ['-NoProfile', '-Command', psCommand], {
       stdio: 'ignore',
       windowsHide: true,
@@ -47,6 +51,7 @@ export async function launch(keyConfig: KeyConfig): Promise<void> {
     // so passing filePath as a plain argument here is safe even for paths like
     // "C:\\Program Files\\...". We intentionally do not add extra quoting ourselves
     // to avoid double-quoting and keep escaping rules centralized in spawn().
-    await execCommand('cmd', ['/c', 'start', '', keyConfig.filePath, ...args], { cwd });
+    // START otherwise inherits BelowNormal/Idle priority from a backgrounded launcher.
+    await execCommand('cmd', ['/c', 'start', '', '/normal', keyConfig.filePath, ...args], { cwd });
   }
 }

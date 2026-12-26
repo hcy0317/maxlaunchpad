@@ -85,6 +85,7 @@ const config: ForgeConfig = {
       './out/icons/icon.png',
       './out/icons/iconTemplate.png',
       './resources/config-templates',
+      './resources/show-memory-sampler.ps1',
     ],
     extendInfo: {
       LSUIElement: true,

@@ -1,8 +1,10 @@
 import { dialog, globalShortcut } from 'electron';
+import { performance } from 'perf_hooks';
 
 import { HotkeyConfig } from '../shared/types';
 import log from './logger';
 import { IS_MAC } from './platform';
+import { beginShowTrace, discardShowTrace, measureShowCall } from './showDiagnostics';
 import { getMainWindow, hideMainWindow, showMainWindow } from './window';
 
 function toAcceleratorModifier(modifier: string): string {
@@ -19,10 +21,13 @@ export function registerGlobalHotkey(config: HotkeyConfig): void {
   const accelerator = [...acceleratorModifiers, config.key].join('+');
 
   const success = globalShortcut.register(accelerator, () => {
-    const win = getMainWindow();
-    if (!win || !win.isVisible()) {
-      showMainWindow();
+    const requestedAt = performance.now();
+    const traceId = beginShowTrace('hotkey', requestedAt);
+    const win = getMainWindow(traceId);
+    if (!win || !measureShowCall(traceId, 'hotkey.window.isVisible', () => win.isVisible())) {
+      showMainWindow('hotkey', requestedAt, traceId);
     } else {
+      discardShowTrace(traceId);
       hideMainWindow();
     }
   });

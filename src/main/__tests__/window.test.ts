@@ -85,6 +85,13 @@ jest.mock('../logger', () => ({
   info: jest.fn(),
 }));
 
+jest.mock('../showDiagnostics', () => ({
+  attachShowDiagnostics: jest.fn(),
+  beginShowTrace: jest.fn(() => 'test-trace'),
+  markShowTrace: jest.fn(),
+  measureShowCall: jest.fn((_id, _call, invoke) => invoke()),
+}));
+
 describe('createMainWindow', () => {
   beforeEach(() => {
     jest.resetModules();
@@ -447,7 +454,7 @@ describe('createMainWindow', () => {
     );
   });
 
-  it('reapplies the saved display proportion whenever a locked window is shown', async () => {
+  it('restores and positions a locked window in one native geometry update', async () => {
     loadSettingsMock.mockReturnValue({
       windowSizeRatio: { width: 1378 / 3072, height: 771 / 1728 },
       lockWindowCenter: true,
@@ -458,6 +465,8 @@ describe('createMainWindow', () => {
     showMainWindow();
 
     expect(webContentsSetZoomFactorMock).toHaveBeenLastCalledWith(0.861);
+    expect(setSizeMock).not.toHaveBeenCalled();
+    expect(setBoundsMock).toHaveBeenCalledTimes(1);
     expect(setBoundsMock).toHaveBeenLastCalledWith({
       x: 530,
       y: 299,
@@ -504,64 +513,59 @@ describe('createMainWindow', () => {
   });
 
   it('restores the original layout after a display metrics round trip', async () => {
-    loadSettingsMock.mockReturnValue({
-      windowSizeRatio: { width: 1378 / 3072, height: 771 / 1728 },
-      lockWindowCenter: true,
-    });
-    getDisplayNearestPointMock.mockReturnValue({
-      id: 2,
-      scaleFactor: 1.25,
-      bounds: { x: 0, y: 0, width: 3072, height: 1728 },
-      workArea: { x: 0, y: 0, width: 3072, height: 1728 },
-    });
-    getDisplayMatchingMock.mockReturnValue({
-      id: 2,
-      scaleFactor: 1.25,
-      bounds: { x: 0, y: 0, width: 3072, height: 1728 },
-      workArea: { x: 0, y: 0, width: 3072, height: 1728 },
-    });
-    getSizeMock.mockReturnValue([1378, 771]);
-    const { createMainWindow } = await import('../window');
-
-    createMainWindow();
-    const metricsHandler = screenOnMock.mock.calls.find(
-      ([eventName]) => eventName === 'display-metrics-changed',
-    )?.[1] as ((event: unknown, display: unknown, changedMetrics: string[]) => void) | undefined;
-    expect(metricsHandler).toBeDefined();
-
-    metricsHandler!(
-      {},
-      {
+    jest.useFakeTimers();
+    try {
+      loadSettingsMock.mockReturnValue({
+        windowSizeRatio: { width: 1378 / 3072, height: 771 / 1728 },
+        lockWindowCenter: true,
+      });
+      const basisDisplay: DisplayMock = {
         id: 2,
-        bounds: { x: 0, y: 0, width: 1920, height: 1080 },
-        workArea: { x: 0, y: 0, width: 1920, height: 1080 },
-      },
-      ['bounds', 'workArea', 'scaleFactor'],
-    );
-    expect(webContentsSetZoomFactorMock).toHaveBeenLastCalledWith(0.625);
-    expect(setBoundsMock).toHaveBeenLastCalledWith({
-      x: 530,
-      y: 299,
-      width: 861,
-      height: 482,
-    });
-
-    metricsHandler!(
-      {},
-      {
-        id: 2,
+        scaleFactor: 1.25,
         bounds: { x: 0, y: 0, width: 3072, height: 1728 },
         workArea: { x: 0, y: 0, width: 3072, height: 1728 },
-      },
-      ['bounds', 'workArea', 'scaleFactor'],
-    );
-    expect(webContentsSetZoomFactorMock).toHaveBeenLastCalledWith(1);
-    expect(setBoundsMock).toHaveBeenLastCalledWith({
-      x: 847,
-      y: 479,
-      width: 1378,
-      height: 771,
-    });
+      };
+      const compactDisplay: DisplayMock = {
+        id: 2,
+        scaleFactor: 1.5,
+        bounds: { x: 0, y: 0, width: 1920, height: 1080 },
+        workArea: { x: 0, y: 0, width: 1920, height: 1080 },
+      };
+      getDisplayNearestPointMock.mockReturnValue(basisDisplay);
+      getDisplayMatchingMock.mockReturnValue(basisDisplay);
+      getSizeMock.mockReturnValue([1378, 771]);
+      const { createMainWindow } = await import('../window');
+
+      createMainWindow();
+      const metricsHandler = screenOnMock.mock.calls.find(
+        ([eventName]) => eventName === 'display-metrics-changed',
+      )![1] as (event: unknown, display: DisplayMock, changedMetrics: string[]) => void;
+
+      getDisplayMatchingMock.mockReturnValue(compactDisplay);
+      metricsHandler({}, compactDisplay, ['bounds', 'workArea', 'scaleFactor']);
+      jest.advanceTimersByTime(500);
+      expect(webContentsSetZoomFactorMock).toHaveBeenLastCalledWith(0.625);
+      expect(setBoundsMock).toHaveBeenLastCalledWith({
+        x: 530,
+        y: 299,
+        width: 861,
+        height: 482,
+      });
+
+      getDisplayMatchingMock.mockReturnValue(basisDisplay);
+      metricsHandler({}, basisDisplay, ['bounds', 'workArea', 'scaleFactor']);
+      jest.advanceTimersByTime(500);
+      expect(webContentsSetZoomFactorMock).toHaveBeenLastCalledWith(1);
+      expect(setBoundsMock).toHaveBeenLastCalledWith({
+        x: 847,
+        y: 479,
+        width: 1378,
+        height: 771,
+      });
+    } finally {
+      jest.runOnlyPendingTimers();
+      jest.useRealTimers();
+    }
   });
 
   it('does not persist delayed intermediate sizes during a display metrics round trip', async () => {
@@ -604,6 +608,7 @@ describe('createMainWindow', () => {
       };
       getDisplayMatchingMock.mockReturnValue(compactDisplay);
       metricsHandler!({}, compactDisplay, ['bounds', 'workArea', 'scaleFactor']);
+      jest.advanceTimersByTime(500);
 
       getSizeMock.mockReturnValue([861, 482]);
       resizeHandler!();
@@ -627,6 +632,7 @@ describe('createMainWindow', () => {
       };
       getDisplayMatchingMock.mockReturnValue(basisDisplay);
       metricsHandler!({}, basisDisplay, ['bounds', 'workArea', 'scaleFactor']);
+      jest.advanceTimersByTime(500);
 
       expect(setBoundsMock).toHaveBeenLastCalledWith({
         x: 847,
@@ -634,6 +640,151 @@ describe('createMainWindow', () => {
         width: 1378,
         height: 771,
       });
+    } finally {
+      jest.runOnlyPendingTimers();
+      jest.useRealTimers();
+    }
+  });
+
+  it('coalesces display metrics and topology events into the final native layout', async () => {
+    jest.useFakeTimers();
+    try {
+      loadSettingsMock.mockReturnValue({
+        windowSizeRatio: { width: 0.5, height: 0.5 },
+        contentScaleRatio: 1 / 1920,
+        lockWindowCenter: true,
+      });
+      const { createMainWindow } = await import('../window');
+      createMainWindow();
+      const metricsHandler = screenOnMock.mock.calls.find(
+        ([eventName]) => eventName === 'display-metrics-changed',
+      )![1] as (event: unknown, display: DisplayMock, changedMetrics: string[]) => void;
+      const addedHandler = screenOnMock.mock.calls.find(
+        ([eventName]) => eventName === 'display-added',
+      )![1] as () => void;
+      const removedHandler = screenOnMock.mock.calls.find(
+        ([eventName]) => eventName === 'display-removed',
+      )![1] as () => void;
+      const intermediateDisplay: DisplayMock = {
+        id: 2,
+        scaleFactor: 1.5,
+        bounds: { x: 0, y: 0, width: 1280, height: 720 },
+        workArea: { x: 0, y: 0, width: 1280, height: 720 },
+      };
+      const finalDisplay: DisplayMock = {
+        id: 2,
+        scaleFactor: 1,
+        bounds: { x: 0, y: 0, width: 2560, height: 1440 },
+        workArea: { x: 0, y: 0, width: 2560, height: 1440 },
+      };
+
+      getDisplayMatchingMock.mockReturnValue(intermediateDisplay);
+      metricsHandler({}, intermediateDisplay, ['bounds', 'scaleFactor']);
+      jest.advanceTimersByTime(100);
+      removedHandler();
+      jest.advanceTimersByTime(100);
+      getDisplayMatchingMock.mockReturnValue(finalDisplay);
+      metricsHandler({}, finalDisplay, ['bounds', 'workArea']);
+      addedHandler();
+      jest.advanceTimersByTime(499);
+
+      expect(setBoundsMock).not.toHaveBeenCalled();
+      expect(webContentsSetZoomFactorMock).not.toHaveBeenCalled();
+      jest.advanceTimersByTime(1);
+
+      expect(setSizeMock).not.toHaveBeenCalled();
+      expect(setBoundsMock).toHaveBeenCalledTimes(1);
+      expect(setBoundsMock).toHaveBeenLastCalledWith({
+        x: 640,
+        y: 360,
+        width: 1280,
+        height: 720,
+      });
+      expect(webContentsSetZoomFactorMock).toHaveBeenCalledTimes(1);
+      expect(webContentsSetZoomFactorMock).toHaveBeenLastCalledWith(1.28);
+    } finally {
+      jest.runOnlyPendingTimers();
+      jest.useRealTimers();
+    }
+  });
+
+  it('keeps a shown locked window on the cursor display after a pending topology change', async () => {
+    jest.useFakeTimers();
+    try {
+      loadSettingsMock.mockReturnValue({
+        windowSizeRatio: { width: 0.5, height: 0.5 },
+        contentScaleRatio: 1 / 1920,
+        lockWindowCenter: true,
+      });
+      const { createMainWindow, showMainWindow } = await import('../window');
+      createMainWindow();
+      const removedHandler = screenOnMock.mock.calls.find(
+        ([eventName]) => eventName === 'display-removed',
+      )![1] as () => void;
+      removedHandler();
+      jest.advanceTimersByTime(100);
+      getDisplayNearestPointMock.mockReturnValue({
+        id: 3,
+        scaleFactor: 1,
+        bounds: { x: 3000, y: 0, width: 2560, height: 1440 },
+        workArea: { x: 3000, y: 0, width: 2560, height: 1440 },
+      });
+
+      showMainWindow();
+
+      expect(setBoundsMock).toHaveBeenLastCalledWith({
+        x: 3640,
+        y: 360,
+        width: 1280,
+        height: 720,
+      });
+      expect(showMock).toHaveBeenCalledTimes(1);
+      jest.advanceTimersByTime(500);
+      expect(setBoundsMock).toHaveBeenCalledTimes(1);
+      expect(webContentsSetZoomFactorMock).toHaveBeenLastCalledWith(1.28);
+    } finally {
+      jest.runOnlyPendingTimers();
+      jest.useRealTimers();
+    }
+  });
+
+  it('flushes a pending display layout before showing an unlocked window', async () => {
+    jest.useFakeTimers();
+    try {
+      loadSettingsMock.mockReturnValue({
+        windowSizeRatio: { width: 0.5, height: 0.5 },
+        contentScaleRatio: 1 / 1920,
+        lockWindowCenter: false,
+      });
+      const { createMainWindow, showMainWindow } = await import('../window');
+      createMainWindow();
+      const metricsHandler = screenOnMock.mock.calls.find(
+        ([eventName]) => eventName === 'display-metrics-changed',
+      )![1] as (event: unknown, display: DisplayMock, changedMetrics: string[]) => void;
+      const compactDisplay: DisplayMock = {
+        id: 2,
+        scaleFactor: 1.5,
+        bounds: { x: 0, y: 0, width: 1280, height: 720 },
+        workArea: { x: 0, y: 0, width: 1280, height: 720 },
+      };
+      getDisplayMatchingMock.mockReturnValue(compactDisplay);
+      metricsHandler({}, compactDisplay, ['bounds', 'scaleFactor']);
+      jest.advanceTimersByTime(100);
+      showMock.mockImplementationOnce(() => {
+        expect(setBoundsMock).toHaveBeenLastCalledWith({
+          x: 120,
+          y: 140,
+          width: 640,
+          height: 360,
+        });
+      });
+
+      showMainWindow();
+
+      expect(showMock).toHaveBeenCalledTimes(1);
+      jest.advanceTimersByTime(500);
+      expect(setBoundsMock).toHaveBeenCalledTimes(1);
+      expect(webContentsSetZoomFactorMock).toHaveBeenLastCalledWith(0.64);
     } finally {
       jest.runOnlyPendingTimers();
       jest.useRealTimers();
@@ -869,7 +1020,7 @@ describe('createMainWindow', () => {
       jest.advanceTimersByTime(500);
       getSizeMock.mockReturnValue([900, 500]);
       resizeHandler!();
-      jest.advanceTimersByTime(1000);
+      jest.advanceTimersByTime(1150);
 
       expect(webContentsSendMock).toHaveBeenCalledWith(
         IPC_CHANNELS.WINDOW_SIZE_RATIO_CHANGED,
