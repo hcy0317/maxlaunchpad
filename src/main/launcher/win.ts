@@ -1,8 +1,11 @@
 import { spawn } from 'child_process';
 
 import { KeyConfig } from '../../shared/types';
+import log from '../logger';
 import { escapePS } from '../utils/powershell';
 import { execCommand, parseArguments } from './common';
+import { DeelevateCancelledError, DeelevateError, launchDeelevated } from './winDeelevate';
+import { getProcessElevationState } from './winElevation';
 
 /**
  * Launch a program as admin using PowerShell Start-Process -Verb RunAs.
@@ -40,18 +43,37 @@ function launchAsAdmin(filePath: string, args: string[], cwd?: string): Promise<
   });
 }
 
-export async function launch(keyConfig: KeyConfig): Promise<void> {
-  const args = keyConfig.arguments ? parseArguments(keyConfig.arguments) : [];
-  const cwd = keyConfig.workingDirectory || undefined;
+function launchDirect(filePath: string, args: string[], cwd?: string): Promise<void> {
+  // Let spawn quote paths; START otherwise inherits the background launcher priority.
+  return execCommand('cmd', ['/c', 'start', '', '/normal', filePath, ...args], { cwd });
+}
 
-  if (keyConfig.runAsAdmin) {
-    await launchAsAdmin(keyConfig.filePath, args, cwd);
-  } else {
-    // On Windows, Node's spawn() automatically quotes arguments that contain spaces,
-    // so passing filePath as a plain argument here is safe even for paths like
-    // "C:\\Program Files\\...". We intentionally do not add extra quoting ourselves
-    // to avoid double-quoting and keep escaping rules centralized in spawn().
-    // START otherwise inherits BelowNormal/Idle priority from a backgrounded launcher.
-    await execCommand('cmd', ['/c', 'start', '', '/normal', keyConfig.filePath, ...args], { cwd });
+export async function launch(keyConfig: KeyConfig): Promise<void> {
+  const rawArgs = keyConfig.arguments?.trim() || undefined;
+  const parsedArgs = rawArgs ? parseArguments(rawArgs) : [];
+  const cwd = keyConfig.workingDirectory?.trim() || undefined;
+  const { filePath } = keyConfig;
+
+  if (keyConfig.runAsAdmin) return launchAsAdmin(filePath, parsedArgs, cwd);
+  const elevationState = await getProcessElevationState();
+  if (elevationState === 'standard') return launchDirect(filePath, parsedArgs, cwd);
+
+  try {
+    await launchDeelevated({ filePath, arguments: rawArgs, workingDirectory: cwd });
+  } catch (error) {
+    const context = { scope: 'launcher', filePath, error };
+    if (error instanceof DeelevateCancelledError) {
+      log.info('Launch cancelled by user', context);
+      throw error;
+    }
+    if (error instanceof DeelevateError && !error.shouldFallback) {
+      log.warn('Explorer launch outcome unknown; not retrying', context);
+      throw error;
+    }
+    log.warn(
+      'Failed to de-elevate launch via Explorer COM; falling back to direct launch',
+      context,
+    );
+    await launchDirect(filePath, parsedArgs, cwd);
   }
 }
