@@ -5,6 +5,7 @@ import { loadSettings } from './configStore';
 import { registerGlobalHotkey, unregisterGlobalHotkeys } from './hotkey';
 import { initIconService } from './iconService';
 import { registerIpcHandlers } from './ipcHandlers';
+import { prewarmWindowsElevationCheck } from './launcher/winElevation';
 import log from './logger';
 import { IS_MAC } from './platform';
 import { createTray, destroyTray } from './tray';
@@ -55,6 +56,7 @@ function initializeApp(): void {
   app.whenReady().then(async () => {
     try {
       log.info('App ready');
+      prewarmWindowsElevationCheck();
 
       Menu.setApplicationMenu(null);
 

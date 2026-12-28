@@ -1,17 +1,24 @@
-import type { ForgeConfig } from '@electron-forge/shared-types';
-import { MakerSquirrel } from '@electron-forge/maker-squirrel';
-import { MakerZIP } from '@electron-forge/maker-zip';
+import { FuseV1Options, FuseVersion } from '@electron/fuses';
 import { MakerDeb } from '@electron-forge/maker-deb';
 import { MakerDMG } from '@electron-forge/maker-dmg';
+import { MakerSquirrel } from '@electron-forge/maker-squirrel';
+import { MakerZIP } from '@electron-forge/maker-zip';
 import { AutoUnpackNativesPlugin } from '@electron-forge/plugin-auto-unpack-natives';
-import { WebpackPlugin } from '@electron-forge/plugin-webpack';
 import { FusesPlugin } from '@electron-forge/plugin-fuses';
-import { FuseV1Options, FuseVersion } from '@electron/fuses';
+import { WebpackPlugin } from '@electron-forge/plugin-webpack';
+import type { ForgeConfig } from '@electron-forge/shared-types';
 import fs from 'fs';
+import { createRequire } from 'module';
 import path from 'path';
 
 import { mainConfig } from './config/webpack.main.config';
 import { rendererConfig } from './config/webpack.renderer.config';
+import {
+  buildWinDeelevateHelper,
+  HELPER_OUTPUT_PATH,
+  HELPER_RELATIVE_PATH,
+  validatePeHeader,
+} from './scripts/build-win-deelevate-helper';
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
@@ -93,9 +100,9 @@ const config: ForgeConfig = {
   },
   rebuildConfig: {},
   hooks: {
-    generateAssets: async () => {
+    generateAssets: async (forgeConfig, platform) => {
       const generateIconsPath = path.join(__dirname, 'scripts', 'generate-icons.js');
-      require(generateIconsPath);
+      createRequire(__filename)(generateIconsPath);
 
       for (const asset of [
         { iconPath: './out/icons/icon.png', type: 'png', width: 1024, height: 1024 },
@@ -104,6 +111,22 @@ const config: ForgeConfig = {
         { iconPath: './out/icons/iconTemplate.png', type: 'png', width: 16, height: 16 },
       ] satisfies IconAsset[]) {
         validateIconAsset(asset);
+      }
+
+      const packager = (forgeConfig.packagerConfig ??= {});
+      const extra = packager.extraResource ?? [];
+      const resources = (Array.isArray(extra) ? extra : [extra]).filter(
+        (resource) => resource !== HELPER_RELATIVE_PATH,
+      );
+      packager.extraResource = resources;
+      if (platform === 'win32') {
+        if (process.platform === 'win32') {
+          buildWinDeelevateHelper();
+          if (!validatePeHeader(HELPER_OUTPUT_PATH)) throw new Error('Invalid Windows helper');
+          resources.push(HELPER_RELATIVE_PATH);
+        } else {
+          console.warn('Skipping Windows de-elevation helper: build requires a Windows host');
+        }
       }
     },
   },
