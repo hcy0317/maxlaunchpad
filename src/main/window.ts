@@ -1,30 +1,31 @@
 import type { Display, Event as ElectronEvent } from 'electron';
 import { app, BrowserWindow, screen } from 'electron';
 
-import { APP_NAME, DEFAULT_WINDOW_SIZE } from '../shared/constants';
+import { APP_NAME } from '../shared/constants';
 import { IPC_CHANNELS } from '../shared/ipcChannels';
-import type { AppSettings, WindowSize, WindowSizeRatio } from '../shared/types';
+import type { AppSettings, WindowSize } from '../shared/types';
 import {
-  getCenteredWindowBounds,
-  getContentScaleRatio,
+  getCenteredWindowPosition,
   getContentZoomFactor,
-  getLegacyDisplayAwareWindowSize,
-  getLegacyDisplayScaleFactor,
-  getWindowSizeFromRatio,
+  getLayoutForDisplay,
   getWindowSizeRatio,
   normalizeWindowSizeToWorkArea,
+  resolveWindowLayout,
   shouldAllowWindowMovement,
   shouldAllowWindowResize,
+  type WindowLayout,
 } from '../shared/windowBehavior';
 import { loadSettings, saveSettings } from './configStore';
 import log from './logger';
-import { IS_LINUX } from './platform';
+import { IS_LINUX, IS_WINDOWS } from './platform';
 import {
   attachShowDiagnostics,
   beginShowTrace,
+  discardShowTrace,
   markShowTrace,
   measureShowCall,
 } from './showDiagnostics';
+import { getWindowBoundsUpdate } from './windowPlacement';
 
 declare const MAIN_WINDOW_WEBPACK_ENTRY: string;
 declare const MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY: string;
@@ -34,8 +35,7 @@ let isLockWindowCenter = false;
 let isDragDropMode = false;
 let nativeDialogDepth = 0;
 let rendererModalAutoHideDepth = 0;
-let preferredWindowSizeRatio: WindowSizeRatio | null = null;
-let preferredContentScaleRatio: number | null = null;
+let preferredLayout: WindowLayout | null = null;
 let lastProgrammaticResizeSize: WindowSize | null = null;
 let programmaticResizeGuardTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingResizeOnlyPlatformPersistence: BrowserWindow | null = null;
@@ -54,67 +54,6 @@ function getCursorDisplay(traceId?: string, phase = 'display'): Display {
   return measureShowCall(traceId, `${phase}.screen.getDisplayNearestPoint`, () =>
     screen.getDisplayNearestPoint(point),
   );
-}
-
-function isValidWindowScaleBasis(size: WindowSize | null | undefined): size is WindowSize {
-  return Boolean(
-    size &&
-      Number.isFinite(size.width) &&
-      Number.isFinite(size.height) &&
-      size.width > 0 &&
-      size.height > 0,
-  );
-}
-
-function isValidWindowSizeRatio(
-  ratio: WindowSizeRatio | null | undefined,
-): ratio is WindowSizeRatio {
-  return Boolean(
-    ratio &&
-      Number.isFinite(ratio.width) &&
-      Number.isFinite(ratio.height) &&
-      ratio.width > 0 &&
-      ratio.width <= 1 &&
-      ratio.height > 0 &&
-      ratio.height <= 1,
-  );
-}
-
-function isValidContentScaleRatio(value: number | null | undefined): value is number {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0;
-}
-
-function getDisplayBounds(display: Display): Display['bounds'] {
-  // Electron exposes bounds in DPI-virtualized DIP, so these ratios already include
-  // the target display's resolution and OS scale factor without storing either one.
-  return display.bounds;
-}
-
-function resolveWindowSizeRatio(settings: AppSettings, currentDisplay: Display): WindowSizeRatio {
-  if (isValidWindowSizeRatio(settings.windowSizeRatio)) {
-    return settings.windowSizeRatio;
-  }
-
-  const legacySize = settings.windowSize ?? DEFAULT_WINDOW_SIZE;
-  const displayedSize = isValidWindowScaleBasis(settings.windowScaleBasis)
-    ? getLegacyDisplayAwareWindowSize(
-        legacySize,
-        settings.windowScaleBasis,
-        currentDisplay.workArea,
-      )
-    : normalizeWindowSizeToWorkArea(legacySize, currentDisplay.workArea);
-  return getWindowSizeRatio(displayedSize, getDisplayBounds(currentDisplay));
-}
-
-function resolveContentScaleRatio(settings: AppSettings, currentDisplay: Display): number {
-  if (isValidContentScaleRatio(settings.contentScaleRatio)) {
-    return settings.contentScaleRatio;
-  }
-
-  const legacyZoomFactor = isValidWindowScaleBasis(settings.windowScaleBasis)
-    ? getLegacyDisplayScaleFactor(settings.windowScaleBasis, currentDisplay.workArea)
-    : 1;
-  return getContentScaleRatio(legacyZoomFactor, getDisplayBounds(currentDisplay));
 }
 
 function suppressProgrammaticResizeNotifications(size?: WindowSize): void {
@@ -161,11 +100,13 @@ function clearPendingDisplayTopologyRestore(): void {
 
 function restoreLayoutAfterDisplayChange(win: BrowserWindow, traceId?: string): void {
   try {
-    const bounds = measureShowCall(traceId, 'displayChange.window.getBounds', () => win.getBounds());
+    const bounds = measureShowCall(traceId, 'displayChange.window.getBounds', () =>
+      win.getBounds(),
+    );
     const display = measureShowCall(traceId, 'displayChange.screen.getDisplayMatching', () =>
       screen.getDisplayMatching(bounds),
     );
-    applyPreferredLayoutToDisplay(win, display, isLockWindowCenter, traceId);
+    applyPreferredLayoutToDisplay(win, display, bounds, traceId);
   } catch (error) {
     log.error('Failed to adapt window after display change', { scope: 'window', error });
   }
@@ -192,7 +133,7 @@ function persistCurrentWindowSize(
   win: BrowserWindow,
   programmaticResizeSizeAtEvent: WindowSize | null = null,
 ): void {
-  if (win.isMaximized() || win.isFullScreen()) {
+  if (!preferredLayout || win.isMaximized() || win.isFullScreen()) {
     return;
   }
 
@@ -213,27 +154,21 @@ function persistCurrentWindowSize(
     return;
   }
 
-  const currentDisplay = screen.getDisplayMatching(win.getBounds());
+  const currentBounds = win.getBounds();
+  const currentDisplay = screen.getDisplayMatching(currentBounds);
   const normalizedSize = normalizeWindowSizeToWorkArea(currentSize, currentDisplay.workArea);
-  const sizeRatio = getWindowSizeRatio(normalizedSize, getDisplayBounds(currentDisplay));
+  const sizeRatio = getWindowSizeRatio(normalizedSize, currentDisplay.bounds);
   const wasConstrained = !isSameWindowSize(currentSize, normalizedSize);
 
-  preferredWindowSizeRatio = sizeRatio;
-  win.webContents.setZoomFactor(
-    getContentZoomFactor(
-      preferredContentScaleRatio ?? getContentScaleRatio(1, getDisplayBounds(currentDisplay)),
-      getDisplayBounds(currentDisplay),
-      normalizedSize,
-    ),
+  preferredLayout.windowSizeRatio = sizeRatio;
+  applyZoomFactorIfChanged(
+    win,
+    getContentZoomFactor(preferredLayout.contentScaleRatio, currentDisplay.bounds, normalizedSize),
   );
   win.webContents.send(IPC_CHANNELS.WINDOW_SIZE_RATIO_CHANGED, sizeRatio.width, sizeRatio.height);
 
   if (wasConstrained) {
-    suppressProgrammaticResizeNotifications(normalizedSize);
-    const bounds = isLockWindowCenter
-      ? getCenteredWindowBounds(normalizedSize, currentDisplay.workArea)
-      : { ...win.getBounds(), ...normalizedSize };
-    win.setBounds(bounds);
+    applyWindowSize(win, currentDisplay, currentBounds, normalizedSize);
   }
 }
 
@@ -250,53 +185,34 @@ function scheduleWindowSizePersistence(win: BrowserWindow): void {
   }, 150);
 }
 
-export function createMainWindow(): BrowserWindow {
+export function createMainWindow(startupSettings?: AppSettings): BrowserWindow {
   if (mainWindow && !mainWindow.isDestroyed()) {
     return mainWindow;
   }
 
-  // Load saved window size from settings
-  const settings = loadSettings();
+  const settings = startupSettings ?? loadSettings();
   isLockWindowCenter = settings.lockWindowCenter;
   isDragDropMode = false;
 
   const currentDisplay = getCursorDisplay();
-  preferredWindowSizeRatio = resolveWindowSizeRatio(settings, currentDisplay);
-  preferredContentScaleRatio = resolveContentScaleRatio(settings, currentDisplay);
-  const needsWindowLayoutMigration =
-    !isValidWindowSizeRatio(settings.windowSizeRatio) ||
-    !isValidContentScaleRatio(settings.contentScaleRatio) ||
-    settings.windowSize !== undefined ||
-    settings.windowScaleBasis !== undefined;
-  if (needsWindowLayoutMigration) {
+  const { layout, needsMigration } = resolveWindowLayout(settings, currentDisplay);
+  preferredLayout = layout;
+  if (needsMigration) {
     log.info('Migrating window and content layout to display ratios', {
       scope: 'window',
       displayId: currentDisplay.id,
-      displayBounds: getDisplayBounds(currentDisplay),
-      windowSizeRatio: preferredWindowSizeRatio,
-      contentScaleRatio: preferredContentScaleRatio,
+      displayBounds: currentDisplay.bounds,
+      ...layout,
     });
-    saveSettings({
-      ...settings,
-      windowSizeRatio: preferredWindowSizeRatio,
-      contentScaleRatio: preferredContentScaleRatio,
-    });
+    saveSettings({ ...settings, ...layout });
   }
-  const initialWindowSize = getWindowSizeFromRatio(
-    preferredWindowSizeRatio,
-    getDisplayBounds(currentDisplay),
-    currentDisplay.workArea,
-  );
-  const initialZoomFactor = getContentZoomFactor(
-    preferredContentScaleRatio,
-    getDisplayBounds(currentDisplay),
-    initialWindowSize,
-  );
+  const { size, zoomFactor } = getLayoutForDisplay(layout, currentDisplay);
 
   mainWindow = new BrowserWindow({
-    width: initialWindowSize.width,
-    height: initialWindowSize.height,
-    center: true,
+    ...size,
+    ...(isLockWindowCenter
+      ? getCenteredWindowPosition(size, currentDisplay.workArea)
+      : { center: true }),
     resizable: true,
     maximizable: false,
     fullscreenable: false,
@@ -309,15 +225,12 @@ export function createMainWindow(): BrowserWindow {
       contextIsolation: true,
       nodeIntegration: false,
       backgroundThrottling: false, // Disable background throttling for faster hotkey response
-      zoomFactor: initialZoomFactor,
+      zoomFactor,
     },
   });
   screen.on('display-metrics-changed', handleDisplayMetricsChanged);
   screen.on('display-added', scheduleDisplayTopologyRestore);
   screen.on('display-removed', scheduleDisplayTopologyRestore);
-
-  // macOS: show on current virtual desktop when invoked via hotkey
-  mainWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
 
   void mainWindow.loadURL(MAIN_WINDOW_WEBPACK_ENTRY);
   attachShowDiagnostics(mainWindow);
@@ -345,8 +258,7 @@ export function createMainWindow(): BrowserWindow {
     screen.off('display-added', scheduleDisplayTopologyRestore);
     screen.off('display-removed', scheduleDisplayTopologyRestore);
     mainWindow = null;
-    preferredWindowSizeRatio = null;
-    preferredContentScaleRatio = null;
+    preferredLayout = null;
     clearProgrammaticResizeGuard();
     isManualWindowResize = false;
   });
@@ -405,6 +317,12 @@ export function createMainWindow(): BrowserWindow {
 
   applyWindowInteractionPolicy(mainWindow);
 
+  // A tray launch can compact hidden rows before the first show. Normalize
+  // fractional-DPI constructor rounding before those dimensions are persisted.
+  if (settings.startInTray && IS_WINDOWS && !Number.isInteger(currentDisplay.scaleFactor)) {
+    applyWindowSize(mainWindow, currentDisplay, mainWindow.getBounds(), size);
+  }
+
   return mainWindow;
 }
 
@@ -421,7 +339,9 @@ export function getMainWindow(traceId?: string): BrowserWindow | null {
 function placeWindowOnCursorDisplay(win: BrowserWindow, traceId?: string): void {
   clearPendingDisplayTopologyRestore();
   try {
-    applyPreferredLayoutToDisplay(win, getCursorDisplay(traceId, 'position'), true, traceId);
+    const display = getCursorDisplay(traceId, 'position');
+    const bounds = measureShowCall(traceId, 'position.window.getBounds', () => win.getBounds());
+    applyPreferredLayoutToDisplay(win, display, bounds, traceId);
   } catch (error) {
     log.error('Failed to center window', { scope: 'window', error });
   }
@@ -444,58 +364,39 @@ function applyZoomFactorIfChanged(
   );
 }
 
+function applyWindowSize(
+  win: BrowserWindow,
+  display: Display,
+  currentBounds: Electron.Rectangle,
+  size: WindowSize,
+  traceId?: string,
+): void {
+  const bounds = getWindowBoundsUpdate(currentBounds, display, size, isLockWindowCenter, traceId);
+  if (!bounds) return;
+  suppressProgrammaticResizeNotifications(size);
+  measureShowCall(traceId, 'position.window.setBounds', () => win.setBounds(bounds));
+}
+
 function applyPreferredLayoutToDisplay(
   win: BrowserWindow,
   display: Display,
-  centered: boolean,
+  currentBounds: Electron.Rectangle,
   traceId?: string,
 ): void {
-  if (!preferredWindowSizeRatio || !preferredContentScaleRatio) {
+  if (!preferredLayout) {
     return;
   }
 
   clearPendingWindowSizePersistence();
-  const displaySize = getWindowSizeFromRatio(
-    preferredWindowSizeRatio,
-    getDisplayBounds(display),
-    display.workArea,
-  );
-  applyZoomFactorIfChanged(
-    win,
-    getContentZoomFactor(preferredContentScaleRatio, getDisplayBounds(display), displaySize),
-    traceId,
-    'position',
-  );
-  const currentBounds = measureShowCall(traceId, 'position.window.getBounds', () =>
-    win.getBounds(),
-  );
-  const bounds = centered
-    ? getCenteredWindowBounds(displaySize, display.workArea)
-    : { ...currentBounds, ...displaySize };
-  if (
-    currentBounds.x === bounds.x &&
-    currentBounds.y === bounds.y &&
-    currentBounds.width === bounds.width &&
-    currentBounds.height === bounds.height
-  ) {
-    return;
-  }
-  suppressProgrammaticResizeNotifications(displaySize);
-  measureShowCall(traceId, 'position.window.setBounds', () => win.setBounds(bounds));
+  const { size: displaySize, zoomFactor } = getLayoutForDisplay(preferredLayout, display);
+  applyZoomFactorIfChanged(win, zoomFactor, traceId, 'position');
+  applyWindowSize(win, display, currentBounds, displaySize, traceId);
 }
 
 function handleMainWindowMoved(): void {
+  if (isLockWindowCenter) return;
   const win = getMainWindow();
-  if (!win || isLockWindowCenter) {
-    return;
-  }
-
-  try {
-    const display = screen.getDisplayMatching(win.getBounds());
-    applyPreferredLayoutToDisplay(win, display, false);
-  } catch (error) {
-    log.error('Failed to adapt window to display', { scope: 'window', error });
-  }
+  if (win) restoreLayoutAfterDisplayChange(win);
 }
 
 function handleDisplayMetricsChanged(
@@ -517,7 +418,7 @@ function handleDisplayMetricsChanged(
   scheduleDisplayTopologyRestore();
 }
 
-function restoreWindowStateForShow(win: BrowserWindow, traceId?: string): void {
+function restoreNormalWindowState(win: BrowserWindow, traceId?: string): void {
   try {
     const wasFullScreen = measureShowCall(traceId, 'restore.window.isFullScreen', () =>
       win.isFullScreen(),
@@ -556,18 +457,28 @@ function notifyWindowHidden(win: BrowserWindow): void {
   }
 }
 
-export function showMainWindow(
-  source = 'app',
-  requestedAt?: number,
-  existingTraceId?: string,
-): void {
-  const traceId = existingTraceId ?? beginShowTrace(source, requestedAt);
-  const win =
-    getMainWindow(traceId) ?? measureShowCall(traceId, 'window.createMainWindow', createMainWindow);
+export function toggleMainWindow(): void {
+  const traceId = beginShowTrace('hotkey');
+  const win = getMainWindow(traceId);
+  if (win && measureShowCall(traceId, 'hotkey.window.isVisible', () => win.isVisible())) {
+    discardShowTrace(traceId);
+    win.hide();
+    return;
+  }
+  presentMainWindow(win, traceId);
+}
+
+export function showMainWindow(): void {
+  const traceId = beginShowTrace('app');
+  presentMainWindow(getMainWindow(traceId), traceId);
+}
+
+function presentMainWindow(current: BrowserWindow | null, traceId?: string): void {
+  const win = current ?? measureShowCall(traceId, 'window.createMainWindow', createMainWindow);
   markShowTrace(traceId, 'windowReady');
 
   if (isLockWindowCenter) {
-    restoreWindowStateForShow(win, traceId);
+    restoreNormalWindowState(win, traceId);
     // Apply the final size and position together; resizing first causes another native layout.
     placeWindowOnCursorDisplay(win, traceId);
     markShowTrace(traceId, 'sizeRestored');
@@ -610,18 +521,29 @@ export function minimizeMainWindow(): void {
 
 export function resizeMainWindowByHeightDelta(delta: number): void {
   const win = getMainWindow();
-  if (!win || !Number.isFinite(delta) || Math.abs(delta) < 1) {
+  if (!win || !preferredLayout || !Number.isFinite(delta) || Math.abs(delta) < 1) {
     return;
   }
 
   clearPendingWindowSizePersistence();
 
-  const [width, height] = win.getSize();
-  const currentDisplay = screen.getDisplayMatching(win.getBounds());
+  restoreNormalWindowState(win);
+  let [width, height] = win.getSize();
+  const currentBounds = win.getBounds();
+  const currentDisplay = screen.getDisplayMatching(currentBounds);
   const currentWorkArea = currentDisplay.workArea;
+  if (IS_WINDOWS && !Number.isInteger(currentDisplay.scaleFactor)) {
+    // Use the saved size only when it reproduces the current native bounds.
+    // Otherwise an intervening manual resize takes precedence.
+    const preferred = getLayoutForDisplay(preferredLayout, currentDisplay).size;
+    const live = { ...currentBounds, width, height };
+    if (!getWindowBoundsUpdate(live, currentDisplay, preferred, isLockWindowCenter)) {
+      ({ width, height } = preferred);
+    }
+  }
   const zoomFactor = getContentZoomFactor(
-    preferredContentScaleRatio ?? getContentScaleRatio(1, getDisplayBounds(currentDisplay)),
-    getDisplayBounds(currentDisplay),
+    preferredLayout.contentScaleRatio,
+    currentDisplay.bounds,
     { width },
   );
   const nextSize = normalizeWindowSizeToWorkArea(
@@ -634,22 +556,9 @@ export function resizeMainWindowByHeightDelta(delta: number): void {
   }
 
   try {
-    if (win.isFullScreen()) {
-      win.setFullScreen(false);
-    }
-    if (win.isMaximized()) {
-      win.unmaximize();
-    }
-
-    const sizeRatio = getWindowSizeRatio(nextSize, getDisplayBounds(currentDisplay));
-    preferredWindowSizeRatio = sizeRatio;
-    suppressProgrammaticResizeNotifications(nextSize);
-    if (isLockWindowCenter) {
-      win.setBounds(getCenteredWindowBounds(nextSize, currentWorkArea));
-    } else {
-      const bounds = win.getBounds();
-      win.setBounds({ ...bounds, width: nextSize.width, height: nextSize.height });
-    }
+    const sizeRatio = getWindowSizeRatio(nextSize, currentDisplay.bounds);
+    preferredLayout.windowSizeRatio = sizeRatio;
+    applyWindowSize(win, currentDisplay, currentBounds, nextSize);
     win.webContents.send(IPC_CHANNELS.WINDOW_SIZE_RATIO_CHANGED, sizeRatio.width, sizeRatio.height);
   } catch (error) {
     log.error('Failed to resize window for hidden rows', {
@@ -696,7 +605,7 @@ export function setLockWindowCenter(enabled: boolean): void {
   const win = getMainWindow();
   if (win) {
     if (enabled) {
-      restoreWindowStateForShow(win);
+      restoreNormalWindowState(win);
       placeWindowOnCursorDisplay(win);
     }
     applyWindowInteractionPolicy(win);

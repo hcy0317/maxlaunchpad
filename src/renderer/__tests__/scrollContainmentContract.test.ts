@@ -12,15 +12,8 @@ function readCssBlock(css: string, selector: string): string {
 }
 
 describe('window scroll containment contract', () => {
-  it('prevents page-level scrollbars without disabling modal and list scrolling', () => {
+  it('prevents page-level scrollbars without disabling modal scrolling', () => {
     const css = readProjectFile('src', 'renderer', 'styles', 'global.css');
-    const editKeyModal = readProjectFile(
-      'src',
-      'renderer',
-      'components',
-      'modals',
-      'EditKeyModal.tsx',
-    );
 
     const rootBlock = readCssBlock(css, 'html,\nbody,\n#root');
     const modalContentBlock = readCssBlock(css, '.modal-content');
@@ -28,7 +21,5 @@ describe('window scroll containment contract', () => {
     expect(rootBlock).toContain('overflow: hidden;');
     expect(modalContentBlock).toContain('max-height: 90vh;');
     expect(modalContentBlock).toContain('overflow-y: auto;');
-    expect(editKeyModal).toContain("maxHeight: '200px'");
-    expect(editKeyModal).toContain("overflowY: 'auto'");
   });
 });

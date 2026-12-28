@@ -3,6 +3,10 @@ import type { KeyboardProfile, KeyConfig } from './types';
 
 export function getCacheKey(keyConfig: KeyConfig): string {
   const { filePath, arguments: args, iconPath } = keyConfig;
+  if (filePath.includes('|') || args?.includes('|') || iconPath?.includes('|')) {
+    // Escape literal pipes in the tuple so it can never equal a legacy key with two delimiters.
+    return JSON.stringify([filePath, args ?? '', iconPath ?? '']).replace(/\|/g, '\\u007c');
+  }
   return `${filePath}|${args ?? ''}|${iconPath ?? ''}`;
 }
 

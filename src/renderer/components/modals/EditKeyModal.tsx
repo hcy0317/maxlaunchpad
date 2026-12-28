@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { DEFAULT_FOLDER_ICON_URL } from '../../../shared/constants';
@@ -7,6 +7,7 @@ import { getBasename, getParentDirectory } from '../../../shared/utils';
 import { IS_WINDOWS } from '../../platform';
 import { useDispatch } from '../../state/store';
 import { Modal } from '../common/Modal';
+import { InstalledAppPicker } from './InstalledAppPicker';
 
 interface EditKeyModalProps {
   keyConfig: KeyConfig;
@@ -24,70 +25,15 @@ export function EditKeyModal({ keyConfig }: EditKeyModalProps) {
   const [runAsAdmin, setRunAsAdmin] = useState(keyConfig.runAsAdmin ?? false);
   const [iconPath, setIconPath] = useState(keyConfig.iconPath ?? '');
 
-  const [apps, setApps] = useState<InstalledApp[]>([]);
-  const [appSearch, setAppSearch] = useState('');
-  const [showAppDropdown, setShowAppDropdown] = useState(false);
-  const [selectedIndex, setSelectedIndex] = useState(-1);
-  const selectedItemRef = useRef<HTMLDivElement>(null);
   const iconInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    window.electronAPI.listInstalledApps().then(({ apps: loadedApps }) => {
-      setApps(loadedApps);
-    });
-  }, []);
-
-  // Filter apps based on search (show all when empty, filter when typing)
-  const filteredApps = useMemo(() => {
-    const search = appSearch.trim().toLowerCase();
-    return search ? apps.filter((app) => app.label.toLowerCase().includes(search)) : apps;
-  }, [apps, appSearch]);
-
-  // Reset selected index when filtered apps change
-  useEffect(() => {
-    setSelectedIndex(-1);
-  }, [filteredApps]);
-
-  // Scroll selected item into view
-  useEffect(() => {
-    selectedItemRef.current?.scrollIntoView({ block: 'nearest' });
-  }, [selectedIndex]);
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (!showAppDropdown || filteredApps.length === 0) return;
-
-    switch (e.key) {
-      case 'ArrowDown':
-        e.preventDefault();
-        setSelectedIndex((prev) => (prev + 1) % filteredApps.length);
-        break;
-      case 'ArrowUp':
-        e.preventDefault();
-        setSelectedIndex((prev) => (prev - 1 + filteredApps.length) % filteredApps.length);
-        break;
-      case 'Enter':
-        e.preventDefault();
-        if (selectedIndex >= 0 && selectedIndex < filteredApps.length) {
-          handleSelectApp(filteredApps[selectedIndex]);
-        }
-        break;
-      case 'Escape':
-        setShowAppDropdown(false);
-        setSelectedIndex(-1);
-        break;
-    }
-  };
-
-  const handleSelectApp = (app: InstalledApp) => {
+  const handleSelectApp = useCallback((app: InstalledApp) => {
     setLabel(app.label);
     setFilePath(app.filePath);
     setWorkingDirectory(getParentDirectory(app.filePath));
     setDescription(app.label);
     setIconPath((current) => (current === DEFAULT_FOLDER_ICON_URL ? '' : current));
-    setAppSearch('');
-    setShowAppDropdown(false);
-    setSelectedIndex(-1);
-  };
+  }, []);
 
   const applyPathSelection = async (selectedPath: string, kind: 'file' | 'folder' = 'file') => {
     if (IS_WINDOWS && selectedPath.toLowerCase().endsWith('.lnk')) {
@@ -162,41 +108,7 @@ export function EditKeyModal({ keyConfig }: EditKeyModalProps) {
       <div className="modal-row modal-row-quick-select">
         <label>{t('modals.editKey.quickSelect')}</label>
         <div className="modal-field app-picker-field">
-          <input
-            type="text"
-            value={appSearch}
-            onChange={(e) => {
-              setAppSearch(e.target.value);
-              setShowAppDropdown(true);
-            }}
-            onFocus={() => setShowAppDropdown(true)}
-            onBlur={() => setTimeout(() => setShowAppDropdown(false), 200)}
-            onKeyDown={handleKeyDown}
-            placeholder={t('modals.editKey.quickSelectPlaceholder')}
-          />
-          {showAppDropdown && filteredApps.length > 0 && (
-            <div
-              className="dropdown-menu app-picker-dropdown"
-              style={{
-                left: 0,
-                right: 0,
-                maxHeight: '200px',
-                overflowY: 'auto',
-              }}
-            >
-              {filteredApps.map((app, index) => (
-                <div
-                  key={`${app.filePath}-${index}`}
-                  ref={index === selectedIndex ? selectedItemRef : null}
-                  className={`dropdown-item${index === selectedIndex ? ' selected' : ''}`}
-                  onMouseDown={() => handleSelectApp(app)}
-                  onMouseEnter={() => setSelectedIndex(index)}
-                >
-                  {app.label}
-                </div>
-              ))}
-            </div>
-          )}
+          <InstalledAppPicker onSelect={handleSelectApp} />
         </div>
       </div>
 

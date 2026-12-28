@@ -15,6 +15,9 @@ export const rules: Required<ModuleOptions>['rules'] = [
       loader: 'ts-loader',
       options: {
         transpileOnly: true,
+        // Preserve ES imports for Webpack so dependencies resolve to a single
+        // module graph. Both the renderer and sandboxed preload run in Electron.
+        compilerOptions: { module: 'ESNext', target: 'ES2022' },
       },
     },
   },

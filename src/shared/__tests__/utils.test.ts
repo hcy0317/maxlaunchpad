@@ -1,5 +1,31 @@
 import type { KeyboardProfile, KeyConfig } from '../types';
-import { getParentDirectory, normalizeProfile } from '../utils';
+import { getCacheKey, getParentDirectory, normalizeProfile } from '../utils';
+
+describe('getCacheKey', () => {
+  const key = { tabId: '1', id: 'Q', label: 'Tool', filePath: '/opt/tool' };
+
+  it('preserves existing cache keys for ordinary paths and arguments', () => {
+    expect(getCacheKey(key)).toBe('/opt/tool||');
+    expect(getCacheKey({ ...key, arguments: '--work', iconPath: '/tmp/icon.png' })).toBe(
+      '/opt/tool|--work|/tmp/icon.png',
+    );
+  });
+
+  it('distinguishes separators inside each of the three source fields', () => {
+    const sources = [
+      { ...key, filePath: '/opt/tool|b', arguments: 'c', iconPath: 'd' },
+      { ...key, arguments: 'b|c', iconPath: 'd' },
+      { ...key, arguments: 'b', iconPath: 'c|d' },
+    ];
+    expect(new Set(sources.map(getCacheKey)).size).toBe(sources.length);
+  });
+
+  it('keeps escaped sources separate from legacy keys that resemble JSON', () => {
+    const special = { ...key, filePath: '/opt/a|b|c' };
+    const ordinary = { ...key, filePath: '["/opt/a', arguments: 'b', iconPath: 'c","",""]' };
+    expect(getCacheKey(special)).not.toBe(getCacheKey(ordinary));
+  });
+});
 
 describe('getParentDirectory', () => {
   it('returns the containing folder for Windows and POSIX file paths', () => {

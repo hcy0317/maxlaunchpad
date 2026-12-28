@@ -221,10 +221,8 @@ export function saveProfile(profile: KeyboardProfile, filePath?: string): void {
 
   if (fs.existsSync(targetPath)) {
     const oldContent = fs.readFileSync(targetPath, 'utf8');
-
-    if (oldContent !== newContent) {
-      createBackup(targetPath, oldContent);
-    }
+    if (oldContent === newContent) return;
+    createBackup(targetPath, oldContent);
   }
 
   fs.writeFileSync(targetPath, newContent, 'utf8');

@@ -1,4 +1,5 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
+import { StrictMode } from 'react';
 
 import { DEFAULT_HIDE_ELEMENTS } from '../../shared/constants';
 import type { AppSettings, KeyboardProfile } from '../../shared/types';
@@ -91,5 +92,23 @@ describe('app config load contract', () => {
     expect(document.getElementById('custom-style')).toHaveTextContent(
       '.modern-style { color: red; }',
     );
+  });
+
+  it('shares only the initial request during StrictMode replay and reloads on a new mount', async () => {
+    const ui = (
+      <StrictMode>
+        <App />
+      </StrictMode>
+    );
+    const first = render(ui);
+    await screen.findByText('文件');
+    expect(window.electronAPI.loadConfig).toHaveBeenCalledTimes(1);
+    expect(window.electronAPI.saveSettings).not.toHaveBeenCalled();
+
+    first.unmount();
+    render(ui);
+    await screen.findByText('文件');
+    expect(window.electronAPI.loadConfig).toHaveBeenCalledTimes(2);
+    expect(document.getElementById('custom-style')).toBeInTheDocument();
   });
 });

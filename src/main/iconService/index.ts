@@ -1,19 +1,20 @@
 import crypto from 'crypto';
 import { app, NativeImage, nativeImage } from 'electron';
-import fs from 'fs';
 import path from 'path';
 
 import type { KeyConfig } from '../../shared/types';
 import { getCacheKey } from '../../shared/utils';
 import log from '../logger';
-import { CACHE_DIR_PATH, ensureDir } from '../paths';
+import { CACHE_DIR_PATH } from '../paths';
 import { IS_LINUX, IS_MAC, IS_WINDOWS } from '../platform';
-import { initIconService, isImageFile } from './common';
+import { initIconService, isImageFile, readCachedPng, writeCachedPng } from './common';
 import { extractIcon as extractLinux } from './linux';
 import { extractIcon as extractMac } from './mac';
 import { extractIcon as extractWin } from './win';
 
 export { initIconService };
+
+const pendingIcons = new Map<string, Promise<string | null>>();
 
 async function extractIcon(keyConfig: KeyConfig): Promise<NativeImage | null> {
   if (keyConfig.iconPath && isImageFile(keyConfig.iconPath)) {
@@ -48,46 +49,32 @@ export async function getIcon(keyConfig: KeyConfig): Promise<string | null> {
     return null;
   }
 
-  const cacheSource = getCacheKey(keyConfig);
-  const cacheKey = crypto.createHash('md5').update(cacheSource).digest('hex');
+  const source = getCacheKey(keyConfig);
+  const pending = pendingIcons.get(source);
+  if (pending) return pending;
+
+  const request = resolveIcon(keyConfig, source).finally(() => pendingIcons.delete(source));
+  pendingIcons.set(source, request);
+  return request;
+}
+
+async function resolveIcon(keyConfig: KeyConfig, source: string): Promise<string | null> {
+  const cacheKey = crypto.createHash('md5').update(source).digest('hex');
   const cachePath = path.join(CACHE_DIR_PATH, `${cacheKey}.png`);
 
-  // Return cached icon if exists (no TTL check - cleanup handles expiration)
-  if (fs.existsSync(cachePath)) {
-    try {
-      const stats = fs.statSync(cachePath);
-      if (stats.size > 0) {
-        const icon = nativeImage.createFromPath(cachePath);
-        if (!icon.isEmpty()) {
-          return icon.toDataURL();
-        }
-      }
-      // Delete invalid cache file so we can re-extract
-      fs.unlinkSync(cachePath);
-    } catch {
-      // Cache file corrupted, delete and re-extract below
-      try {
-        fs.unlinkSync(cachePath);
-      } catch {
-        // Ignore deletion errors
-      }
-    }
-  }
-
   try {
-    const icon = await extractIcon(keyConfig);
-
-    if (icon && !icon.isEmpty()) {
-      const pngData = icon.toPNG();
-      if (pngData.length > 0) {
-        ensureDir(CACHE_DIR_PATH);
-        fs.writeFileSync(cachePath, pngData);
-        return icon.toDataURL();
-      }
+    let png = await readCachedPng(cachePath);
+    if (!png) {
+      const icon = await extractIcon(keyConfig);
+      if (!icon || icon.isEmpty()) return null;
+      png = icon.toPNG();
+      if (!png.length) return null;
+      await writeCachedPng(cachePath, png);
     }
+    // The same PNG bytes serve both disk and IPC, avoiding a second native encode.
+    return `data:image/png;base64,${png.toString('base64')}`;
   } catch (error) {
-    log.error('Failed to extract icon', { scope: 'iconService', keyConfig: keyConfig, error });
+    log.error('Failed to extract icon', { scope: 'iconService', keyConfig, error });
+    return null;
   }
-
-  return null;
 }

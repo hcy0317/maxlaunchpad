@@ -1,8 +1,9 @@
 import { app, NativeImage, nativeImage } from 'electron';
+import { readFile } from 'fs/promises';
 
 import type { KeyConfig } from '../../shared/types';
-import { escapePS, runPowerShell } from '../utils/powershell';
 import { isUwpAppId, parseAppUserModelId } from '../utils/winAppId';
+import { createIconQuery } from './winBatch';
 
 export async function extractIcon(keyConfig: KeyConfig): Promise<NativeImage | null> {
   const strategies = getExtractionStrategies(keyConfig);
@@ -17,8 +18,8 @@ export async function extractIcon(keyConfig: KeyConfig): Promise<NativeImage | n
 
 type IconSource =
   | { type: 'clsid-exe'; path: string }
-  | { type: 'uwp-app'; appId: string; fallbackPath: string | null }
-  | { type: 'shell-app'; appId: string; fallbackPath: string | null }
+  | { type: 'uwp-app'; appId: string; fallbackPath: string }
+  | { type: 'shell-app'; appId: string; fallbackPath: string }
   | { type: 'exe-file'; path: string }
   | { type: 'lnk-file'; path: string }
   | { type: 'generic-file'; path: string }
@@ -59,9 +60,11 @@ function getExtractionStrategies(keyConfig: KeyConfig): Array<() => Promise<Nati
 
   switch (source.type) {
     case 'clsid-exe':
+    case 'exe-file':
+    case 'lnk-file':
       return [
         () => extractJumboIcon(source.path),
-        () => extractExeIcon(source.path),
+        () => extractAssociatedIcon(source.path),
         () => getSystemIcon(source.path, 'large'),
       ];
 
@@ -75,20 +78,6 @@ function getExtractionStrategies(keyConfig: KeyConfig): Array<() => Promise<Nati
       return [
         () => extractWin32AppIconByAppId(source.appId),
         () => getSystemIcon(source.fallbackPath, 'large'),
-      ];
-
-    case 'exe-file':
-      return [
-        () => extractJumboIcon(source.path),
-        () => extractExeIcon(source.path),
-        () => getSystemIcon(source.path, 'large'),
-      ];
-
-    case 'lnk-file':
-      return [
-        () => extractJumboIcon(source.path),
-        () => extractLnkIcon(source.path),
-        () => getSystemIcon(source.path, 'large'),
       ];
 
     case 'generic-file':
@@ -140,53 +129,38 @@ async function getSystemIcon(
   }
 }
 
-async function runPowerShellForIcon(script: string): Promise<NativeImage | null> {
-  const base64Data = await runPowerShell(script);
-  if (!base64Data) return null;
-
-  const icon = nativeImage.createFromBuffer(Buffer.from(base64Data, 'base64'));
-  return icon.isEmpty() ? null : icon;
+function createPngQuery(script: string) {
+  const query = createIconQuery(script);
+  return async (filePath: string): Promise<NativeImage | null> => {
+    const base64 = await query(filePath);
+    if (!base64) return null;
+    const icon = nativeImage.createFromBuffer(Buffer.from(base64, 'base64'));
+    return icon.isEmpty() ? null : icon;
+  };
 }
 
-const PS_EXTRACT_EXE_ICON = `
+const extractAssociatedIcon = createPngQuery(`
 Add-Type -AssemblyName System.Drawing
-$icon = [System.Drawing.Icon]::ExtractAssociatedIcon($exePath)
-if ($icon) {
+function Resolve-LaunchpadIcon($target) {
+  if ($target -like '*.lnk') {
+    $wsh = New-Object -ComObject WScript.Shell
+    $target = $wsh.CreateShortcut($target).TargetPath
+    if (-not $target -or -not (Test-Path -LiteralPath $target)) { return $null }
+  }
+  $icon = [System.Drawing.Icon]::ExtractAssociatedIcon($target)
+  if (-not $icon) { return $null }
   $bitmap = $icon.ToBitmap()
   $ms = New-Object System.IO.MemoryStream
-  $bitmap.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
-  [Convert]::ToBase64String($ms.ToArray())
-  $ms.Close(); $bitmap.Dispose(); $icon.Dispose()
-}`;
-
-async function extractExeIcon(filePath: string): Promise<NativeImage | null> {
-  const script = `$exePath = '${escapePS(filePath)}'\n${PS_EXTRACT_EXE_ICON}`;
-  return runPowerShellForIcon(script);
-}
-
-async function extractLnkIcon(lnkPath: string): Promise<NativeImage | null> {
-  const script = `
-$ErrorActionPreference = 'Stop'
-$wsh = New-Object -ComObject WScript.Shell
-$lnk = $wsh.CreateShortcut('${escapePS(lnkPath)}')
-$target = $lnk.TargetPath
-
-if (-not $target -or -not (Test-Path $target)) { exit 1 }
-
-Add-Type -AssemblyName System.Drawing
-$icon = [System.Drawing.Icon]::ExtractAssociatedIcon($target)
-if ($icon) {
-  $bitmap = $icon.ToBitmap()
-  $ms = New-Object System.IO.MemoryStream
-  $bitmap.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
-  [Convert]::ToBase64String($ms.ToArray())
-  $ms.Close(); $bitmap.Dispose(); $icon.Dispose()
-}`;
-  return runPowerShellForIcon(script);
-}
+  try {
+    $bitmap.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
+    return [Convert]::ToBase64String($ms.ToArray())
+  } finally {
+    $ms.Dispose(); $bitmap.Dispose(); $icon.Dispose()
+  }
+}`);
 
 // PowerShell script that extracts a 256×256 (SHIL_JUMBO) shell icon for any file path.
-const PS_EXTRACT_JUMBO_ICON = `
+const extractJumboIcon = createPngQuery(`
 Add-Type -AssemblyName System.Drawing
 $sdPath = [System.Reflection.Assembly]::GetAssembly([System.Drawing.Bitmap]).Location
 
@@ -299,115 +273,112 @@ public class JumboIcon {
 }
 "@ -ReferencedAssemblies $sdPath
 
-[JumboIcon]::Extract($filePath)
-`;
-
-async function extractJumboIcon(filePath: string | null): Promise<NativeImage | null> {
-  if (!filePath) return null;
-  const script = `$filePath = '${escapePS(filePath)}'\n${PS_EXTRACT_JUMBO_ICON}`;
-  return runPowerShellForIcon(script);
+function Resolve-LaunchpadIcon($filePath) {
+  return [JumboIcon]::Extract($filePath)
 }
+`);
 
-async function extractUwpAppIcon(appUserModelId: string): Promise<NativeImage | null> {
-  const packageFamilyName = appUserModelId.split('!')[0];
-  if (!packageFamilyName) return null;
-
-  const script = `
-$ErrorActionPreference = 'Stop'
-$pkg = Get-AppxPackage | Where-Object { $_.PackageFamilyName -eq '${packageFamilyName}' } | Select-Object -First 1
-if (-not $pkg) { exit 1 }
-
-$manifestPath = Join-Path $pkg.InstallLocation 'AppxManifest.xml'
-if (-not (Test-Path $manifestPath)) { exit 1 }
-
-[xml]$manifest = Get-Content $manifestPath
-$app = $manifest.Package.Applications.Application | Select-Object -First 1
-$logoPath = $app.VisualElements.Square44x44Logo
-if (-not $logoPath) { $logoPath = $app.VisualElements.Square150x150Logo }
-if (-not $logoPath) { exit 1 }
-
-# Find actual icon file (supports scale suffix)
-$logoDir = Join-Path $pkg.InstallLocation (Split-Path $logoPath)
-$baseName = [IO.Path]::GetFileNameWithoutExtension($logoPath)
-$ext = [IO.Path]::GetExtension($logoPath)
-
-$actualPath = @('.scale-200','.scale-150','.scale-125','.scale-100','') | ForEach-Object {
-  $p = Join-Path $logoDir "$baseName$_$ext"
-  if (Test-Path $p) { $p }
-} | Select-Object -First 1
-
-# Fallback: search Assets directory
-if (-not $actualPath) {
-  $assetsDir = Join-Path $pkg.InstallLocation 'Assets'
-  if (Test-Path $assetsDir) {
-    $actualPath = Get-ChildItem $assetsDir -Filter '*.png' | 
-      Where-Object { $_.Name -match 'Logo|Icon' } | 
-      Sort-Object Length -Descending | 
-      Select-Object -First 1 -ExpandProperty FullName
+const queryUwpLogoPath = createIconQuery(`
+$packages = @{}
+foreach ($pkg in (Get-AppxPackage)) {
+  $family = $pkg.PackageFamilyName
+  if ($family -in $targets -and -not $packages.ContainsKey($family)) {
+    $packages[$family] = $pkg
   }
 }
 
-if (-not $actualPath -or -not (Test-Path $actualPath)) { exit 1 }
-[Convert]::ToBase64String([IO.File]::ReadAllBytes($actualPath))`;
+function Resolve-LaunchpadIcon($family) {
+  $pkg = $packages[$family]
+  if (-not $pkg) { return $null }
 
-  return runPowerShellForIcon(script);
+  $manifestPath = Join-Path $pkg.InstallLocation 'AppxManifest.xml'
+  if (-not (Test-Path -LiteralPath $manifestPath)) { return $null }
+
+  [xml]$manifest = Get-Content -LiteralPath $manifestPath
+  $app = $manifest.Package.Applications.Application | Select-Object -First 1
+  $logoPath = $app.VisualElements.Square44x44Logo
+  if (-not $logoPath) { $logoPath = $app.VisualElements.Square150x150Logo }
+  if (-not $logoPath) { return $null }
+
+  $logoDir = Join-Path $pkg.InstallLocation (Split-Path $logoPath)
+  $baseName = [IO.Path]::GetFileNameWithoutExtension($logoPath)
+  $ext = [IO.Path]::GetExtension($logoPath)
+  foreach ($suffix in @('.scale-200','.scale-150','.scale-125','.scale-100','')) {
+    $p = Join-Path $logoDir "$baseName$suffix$ext"
+    if (Test-Path -LiteralPath $p) { return $p }
+  }
+
+  $assetsDir = Join-Path $pkg.InstallLocation 'Assets'
+  if (Test-Path -LiteralPath $assetsDir) {
+    Get-ChildItem -LiteralPath $assetsDir -Filter '*.png' |
+      Where-Object { $_.Name -match 'Logo|Icon' } |
+      Sort-Object Length -Descending |
+      Select-Object -First 1 -ExpandProperty FullName
+  }
+}`);
+
+async function extractUwpAppIcon(appUserModelId: string): Promise<NativeImage | null> {
+  const family = appUserModelId.split('!')[0];
+  if (!family) return null;
+  const logo = await queryUwpLogoPath(family);
+  if (!logo) return null;
+
+  try {
+    const icon = nativeImage.createFromBuffer(await readFile(logo));
+    return icon.isEmpty() ? null : icon;
+  } catch {
+    return null;
+  }
 }
 
 /**
  * Find exe path for Win32 app registered with AppUserModelId (non-UWP)
  * Strategy: 1) Find exe via Start Menu shortcuts  2) Search common install directories
  */
-async function findWin32AppExePath(appUserModelId: string): Promise<string | null> {
-  const script = `
+const findWin32AppExePath = createIconQuery(`
 $ErrorActionPreference = 'SilentlyContinue'
-$appId = '${escapePS(appUserModelId)}'
 
-# Get app info from shell:AppsFolder
+# Enumerate the apps and shortcuts once for this batch, preserving Start Menu order.
 $shell = New-Object -ComObject Shell.Application
-$app = $shell.NameSpace('shell:AppsFolder').Items() | 
-  Where-Object { $_.Path -eq $appId } | 
-  Select-Object -First 1
-
-$appName = if ($app) { $app.Name } else { $appId.Split('.')[-1] }
-$searchNames = @($appName, $appId.Split('.')[-1]) | Select-Object -Unique
-
-# Strategy 1: Search .lnk in Start Menu only (fast - few files)
+$appNames = @{}
+foreach ($item in $shell.NameSpace('shell:AppsFolder').Items()) {
+  if ($item.Path -in $targets -and -not $appNames.ContainsKey($item.Path)) {
+    $appNames[$item.Path] = $item.Name
+  }
+}
 $wsh = New-Object -ComObject WScript.Shell
 $smUser = [Environment]::GetFolderPath('StartMenu') + '\\Programs'
 $smCommon = [Environment]::GetFolderPath('CommonStartMenu') + '\\Programs'
-@($smUser, $smCommon) | Where-Object { Test-Path $_ } | ForEach-Object {
-  $lnks = Get-ChildItem $_ -Filter '*.lnk' -Recurse -ErrorAction SilentlyContinue
-  foreach ($lnk in $lnks) {
+$shortcuts = foreach ($dir in @($smUser, $smCommon)) {
+  if (Test-Path -LiteralPath $dir) { Get-ChildItem -LiteralPath $dir -Filter '*.lnk' -Recurse }
+}
+$x86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
+$localPrograms = Join-Path $env:LOCALAPPDATA 'Programs'
+
+function Resolve-LaunchpadIcon($appId) {
+  $searchNames = @($appNames[$appId], $appId.Split('.')[-1]) |
+    Where-Object { $_ } | Select-Object -Unique
+  foreach ($lnk in $shortcuts) {
     foreach ($name in $searchNames) {
       if ($lnk.BaseName -eq $name -or $lnk.BaseName -like "*$name*") {
         $target = $wsh.CreateShortcut($lnk.FullName).TargetPath
-        if ($target -and (Test-Path $target)) {
-          Write-Output $target; exit 0
-        }
+        if ($target -and (Test-Path -LiteralPath $target)) { return $target }
       }
     }
   }
-}
-
-# Strategy 2: Search exe in install directories (slower - only if lnk not found)
-$x86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
-$localPrograms = Join-Path $env:LOCALAPPDATA 'Programs'
-@($localPrograms, $env:LOCALAPPDATA, $env:APPDATA, $env:ProgramFiles, $x86) | 
-  Where-Object { $_ } | ForEach-Object {
+  foreach ($dir in @($localPrograms, $env:LOCALAPPDATA, $env:APPDATA, $env:ProgramFiles, $x86)) {
+    if (-not $dir) { continue }
     foreach ($name in $searchNames) {
-      $subDir = Join-Path $_ $name
-      if (Test-Path $subDir) {
-        $exe = Get-ChildItem $subDir -Filter '*.exe' -Recurse -ErrorAction SilentlyContinue |
+      $subDir = Join-Path $dir $name
+      if (Test-Path -LiteralPath $subDir) {
+        $exe = Get-ChildItem -LiteralPath $subDir -Filter '*.exe' -Recurse |
           Where-Object { $_.Name -notmatch 'unins|update|crash' } |
           Select-Object -First 1
-        if ($exe) { Write-Output $exe.FullName; exit 0 }
+        if ($exe) { return $exe.FullName }
       }
     }
   }
-exit 1`;
-
-  return runPowerShell(script);
-}
+}`);
 
 async function extractWin32AppIconByAppId(appUserModelId: string): Promise<NativeImage | null> {
   const targetPath = await findWin32AppExePath(appUserModelId);
@@ -418,7 +389,7 @@ async function extractWin32AppIconByAppId(appUserModelId: string): Promise<Nativ
   if (jumbo) return jumbo;
 
   if (targetPath.toLowerCase().endsWith('.exe')) {
-    return extractExeIcon(targetPath);
+    return extractAssociatedIcon(targetPath);
   }
   return getSystemIcon(targetPath, 'large');
 }

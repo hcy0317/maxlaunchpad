@@ -32,6 +32,8 @@ const getDisplayMatchingMock = jest.fn(
     workArea: { x: 0, y: 0, width: 1920, height: 1080 },
   }),
 );
+const dipToScreenRectMock = jest.fn((_win: unknown, rect: Electron.Rectangle) => rect);
+const screenToDipRectMock = jest.fn((_win: unknown, rect: Electron.Rectangle) => rect);
 const screenOnMock = jest.fn();
 const screenOffMock = jest.fn();
 const loadUrlMock = jest.fn();
@@ -41,6 +43,8 @@ const setResizableMock = jest.fn();
 const setAlwaysOnTopMock = jest.fn();
 const setVisibleOnAllWorkspacesMock = jest.fn();
 const isDestroyedMock = jest.fn(() => false);
+const isVisibleMock = jest.fn(() => false);
+const discardShowTraceMock = jest.fn();
 const centerMock = jest.fn();
 const focusMock = jest.fn();
 const getBoundsMock = jest.fn(() => ({ x: 120, y: 140, width: 720, height: 480 }));
@@ -66,6 +70,8 @@ jest.mock('electron', () => ({
   },
   BrowserWindow: browserWindowMock,
   screen: {
+    dipToScreenRect: dipToScreenRectMock,
+    screenToDipRect: screenToDipRectMock,
     getCursorScreenPoint: getCursorScreenPointMock,
     getDisplayNearestPoint: getDisplayNearestPointMock,
     getDisplayMatching: getDisplayMatchingMock,
@@ -88,6 +94,7 @@ jest.mock('../logger', () => ({
 jest.mock('../showDiagnostics', () => ({
   attachShowDiagnostics: jest.fn(),
   beginShowTrace: jest.fn(() => 'test-trace'),
+  discardShowTrace: discardShowTraceMock,
   markShowTrace: jest.fn(),
   measureShowCall: jest.fn((_id, _call, invoke) => invoke()),
 }));
@@ -107,6 +114,8 @@ describe('createMainWindow', () => {
     getCursorScreenPointMock.mockClear();
     getDisplayNearestPointMock.mockClear();
     getDisplayMatchingMock.mockClear();
+    dipToScreenRectMock.mockClear();
+    screenToDipRectMock.mockClear();
     getPrimaryDisplayMock.mockClear();
     screenOnMock.mockClear();
     screenOffMock.mockClear();
@@ -136,6 +145,8 @@ describe('createMainWindow', () => {
     setAlwaysOnTopMock.mockClear();
     setVisibleOnAllWorkspacesMock.mockClear();
     isDestroyedMock.mockClear();
+    isVisibleMock.mockReset().mockReturnValue(false);
+    discardShowTraceMock.mockClear();
     centerMock.mockClear();
     focusMock.mockClear();
     getBoundsMock.mockReset();
@@ -178,6 +189,7 @@ describe('createMainWindow', () => {
         isFullScreen: isFullScreenMock,
         isMaximized: isMaximizedMock,
         isDestroyed: isDestroyedMock,
+        isVisible: isVisibleMock,
         loadURL: loadUrlMock,
         on: onMock,
         setBounds: setBoundsMock,
@@ -220,6 +232,53 @@ describe('createMainWindow', () => {
         fullscreenable: false,
       }),
     );
+  });
+
+  it('uses the supplied startup snapshot and places the hidden window on the cursor display', async () => {
+    const { createMainWindow } = await import('../window');
+    const settings = {
+      ...loadSettingsMock(),
+      windowSize: undefined,
+      windowSizeRatio: { width: 0.5, height: 0.5 },
+      contentScaleRatio: 1 / 1920,
+    };
+    loadSettingsMock.mockClear();
+    getDisplayNearestPointMock.mockReturnValue({
+      id: 2,
+      scaleFactor: 1.25,
+      bounds: { x: -1920, y: 100, width: 1920, height: 1080 },
+      workArea: { x: -1920, y: 140, width: 1920, height: 1040 },
+    });
+
+    const win = createMainWindow(settings);
+
+    expect(createMainWindow()).toBe(win);
+    expect(loadSettingsMock).not.toHaveBeenCalled();
+    expect(saveSettingsMock).not.toHaveBeenCalled();
+    expect(browserWindowMock).toHaveBeenCalledWith(
+      expect.objectContaining({ x: -1440, y: 390, width: 960, height: 540, show: false }),
+    );
+    expect(setVisibleOnAllWorkspacesMock).toHaveBeenCalledTimes(1);
+    expect(setBoundsMock).not.toHaveBeenCalled();
+  });
+
+  it('checks visibility once per hotkey and discards diagnostics for hides', async () => {
+    const { createMainWindow, toggleMainWindow } = await import('../window');
+    createMainWindow();
+    isDestroyedMock.mockClear();
+    toggleMainWindow();
+    expect(showMock).toHaveBeenCalledTimes(1);
+    expect(focusMock).toHaveBeenCalledTimes(1);
+    expect(isDestroyedMock).toHaveBeenCalledTimes(1);
+    expect(discardShowTraceMock).not.toHaveBeenCalled();
+
+    isVisibleMock.mockReturnValue(true);
+    toggleMainWindow();
+    expect(hideMock).toHaveBeenCalledTimes(1);
+    expect(isDestroyedMock).toHaveBeenCalledTimes(2);
+    expect(isVisibleMock).toHaveBeenCalledTimes(2);
+    expect(discardShowTraceMock).toHaveBeenCalledWith('test-trace');
+    expect(webContentsSendMock).toHaveBeenCalledTimes(1);
   });
 
   it('positions locked windows inside the active work area without relying on native center', async () => {
@@ -492,8 +551,106 @@ describe('createMainWindow', () => {
     expect(webContentsSetZoomFactorMock).not.toHaveBeenCalled();
     expect(setSizeMock).not.toHaveBeenCalled();
     expect(setBoundsMock).not.toHaveBeenCalled();
+    expect(dipToScreenRectMock).not.toHaveBeenCalled();
     expect(showMock).toHaveBeenCalledTimes(1);
   });
+
+  it('accepts only the native Windows DIP round trip and corrects an actual move', async () => {
+    jest.doMock('../platform', () => ({ IS_WINDOWS: true, IS_LINUX: false }));
+    try {
+      const display = {
+        id: 1,
+        scaleFactor: 2.1875,
+        bounds: { x: 0, y: 0, width: 1756, height: 1000 },
+        workArea: { x: 0, y: 0, width: 1756, height: 988 },
+      };
+      const target = { x: 378, y: 194, width: 1000, height: 600 };
+      const native = { x: 377, y: 193, width: 1002, height: 602 };
+      getDisplayNearestPointMock.mockReturnValue(display);
+      loadSettingsMock.mockReturnValue({
+        windowSizeRatio: { width: 1000 / 1756, height: 0.6 },
+        contentScaleRatio: 1 / 1756,
+        lockWindowCenter: true,
+      });
+      const { createMainWindow, showMainWindow } = await import('../window');
+      createMainWindow();
+      getBoundsMock.mockReturnValue(native);
+      screenToDipRectMock.mockReturnValueOnce(native).mockReturnValueOnce(native);
+      showMainWindow();
+      expect(dipToScreenRectMock).toHaveBeenCalledWith(null, target);
+      expect(setBoundsMock).not.toHaveBeenCalled();
+
+      getBoundsMock.mockReturnValue({ ...native, x: native.x + 1 });
+      showMainWindow();
+      expect(setBoundsMock).toHaveBeenCalledTimes(1);
+      expect(setBoundsMock).toHaveBeenCalledWith(target);
+      expect(showMock).toHaveBeenCalledTimes(2);
+    } finally {
+      jest.dontMock('../platform');
+    }
+  });
+
+  it.each([true, false])(
+    'does not accumulate fractional Windows rounding on height changes (locked=%s)',
+    async (locked) => {
+      jest.doMock('../platform', () => ({ IS_WINDOWS: true, IS_LINUX: false }));
+      const display = {
+        id: 1,
+        scaleFactor: 2.1875,
+        bounds: { x: 0, y: 0, width: 1756, height: 1000 },
+        workArea: { x: 0, y: 0, width: 1756, height: 988 },
+      };
+      const roundTrip = (bounds: Electron.Rectangle) => ({
+        x: bounds.x - 1,
+        y: bounds.y - 1,
+        width: bounds.width + 2,
+        height: bounds.height + 2,
+      });
+      const initial = { x: 377, y: 193, width: 1002, height: 602 };
+      let actual = initial;
+      try {
+        getDisplayNearestPointMock.mockReturnValue(display);
+        getDisplayMatchingMock.mockReturnValue(display);
+        loadSettingsMock.mockReturnValue({
+          windowSizeRatio: { width: 1000 / 1756, height: 0.6 },
+          contentScaleRatio: 1 / 1756,
+          lockWindowCenter: locked,
+        });
+        getBoundsMock.mockImplementation(() => ({ ...actual }));
+        getSizeMock.mockImplementation(() => [actual.width, actual.height]);
+        screenToDipRectMock.mockImplementation((_win, rect) => roundTrip(rect));
+        setBoundsMock.mockImplementation((rect) => {
+          actual = roundTrip(rect);
+        });
+        const { createMainWindow, resizeMainWindowByHeightDelta } = await import('../window');
+        createMainWindow();
+        const moved = onMock.mock.calls.find(([name]) => name === 'moved')![1];
+        moved();
+        moved();
+        expect(setBoundsMock).not.toHaveBeenCalled();
+        for (let i = 0; i < 3; i++) {
+          resizeMainWindowByHeightDelta(-80);
+          expect(actual).toEqual({ ...initial, y: locked ? 233 : 193, height: 522 });
+          resizeMainWindowByHeightDelta(80);
+          moved();
+          expect(actual).toEqual(initial);
+        }
+        expect(setBoundsMock).toHaveBeenCalledTimes(6);
+        expect(webContentsSendMock).toHaveBeenLastCalledWith(expect.any(String), 1000 / 1756, 0.6);
+
+        // A real user resize must take priority over the old settings.
+        actual = { ...initial, width: 850, height: 500 };
+        resizeMainWindowByHeightDelta(-100);
+        expect(setBoundsMock).toHaveBeenLastCalledWith(
+          expect.objectContaining({ width: 850, height: 415 }),
+        );
+      } finally {
+        screenToDipRectMock.mockImplementation((_win, rect) => rect);
+        setBoundsMock.mockReset();
+        jest.dontMock('../platform');
+      }
+    },
+  );
 
   it('exits fullscreen and maximized state before comparing restored window dimensions', async () => {
     loadSettingsMock.mockReturnValue({
@@ -510,6 +667,36 @@ describe('createMainWindow', () => {
 
     expect(setFullScreenMock).toHaveBeenCalledWith(false);
     expect(unmaximizeMock).toHaveBeenCalled();
+  });
+
+  it('corrects fractional tray startup dimensions before an initial compact resize', async () => {
+    jest.doMock('../platform', () => ({ IS_WINDOWS: true, IS_LINUX: false }));
+    try {
+      loadSettingsMock.mockReturnValue({
+        windowSizeRatio: { width: 1000 / 1920, height: 600 / 1080 },
+        contentScaleRatio: 1 / 1920,
+        lockWindowCenter: true,
+        startInTray: true,
+      });
+      getBoundsMock.mockReturnValue({ x: 459, y: 239, width: 1005, height: 605 });
+      const native = { x: 459, y: 239, width: 1002, height: 602 };
+      screenToDipRectMock.mockReturnValueOnce(native).mockReturnValueOnce(native);
+      const { createMainWindow, resizeMainWindowByHeightDelta } = await import('../window');
+      createMainWindow();
+      expect(setBoundsMock).toHaveBeenCalledWith({ x: 460, y: 240, width: 1000, height: 600 });
+      expect(getDisplayNearestPointMock).toHaveBeenCalledTimes(1);
+      expect(showMock).not.toHaveBeenCalled();
+      getBoundsMock.mockReturnValue(native);
+      getSizeMock.mockReturnValue([1002, 602]);
+      resizeMainWindowByHeightDelta(-81);
+      expect(webContentsSendMock).toHaveBeenLastCalledWith(
+        expect.any(String),
+        1000 / 1920,
+        519 / 1080,
+      );
+    } finally {
+      jest.dontMock('../platform');
+    }
   });
 
   it('restores the original layout after a display metrics round trip', async () => {
@@ -822,15 +1009,14 @@ describe('createMainWindow', () => {
       removedHandler!();
       jest.advanceTimersByTime(500);
 
+      expect(getBoundsMock).toHaveBeenCalledTimes(1);
       expect(setBoundsMock).toHaveBeenLastCalledWith({
         x: 455,
         y: 262,
         width: 1010,
         height: 557,
       });
-      expect(webContentsSetZoomFactorMock).toHaveBeenLastCalledWith(
-        0.0004068348250610252 * 1920,
-      );
+      expect(webContentsSetZoomFactorMock).toHaveBeenLastCalledWith(0.0004068348250610252 * 1920);
       expect(webContentsSendMock).not.toHaveBeenCalled();
     } finally {
       jest.runOnlyPendingTimers();
@@ -865,6 +1051,7 @@ describe('createMainWindow', () => {
     resizeHandler!();
     movedHandler!();
 
+    expect(getBoundsMock).toHaveBeenCalledTimes(1);
     expect(webContentsSetZoomFactorMock).toHaveBeenLastCalledWith(0.625);
     expect(setBoundsMock).toHaveBeenLastCalledWith({
       x: 120,
@@ -1071,6 +1258,18 @@ describe('createMainWindow', () => {
       500 / 1080,
     );
     expect(webContentsSetZoomFactorMock).toHaveBeenLastCalledWith(0.9);
+
+    // A height-only resize still persists its ratio without resetting page zoom.
+    willResizeHandler!({ preventDefault: jest.fn() });
+    getSizeMock.mockReturnValue([900, 480]);
+    resizeHandler!();
+    resizedHandler!();
+    expect(webContentsSendMock).toHaveBeenLastCalledWith(
+      IPC_CHANNELS.WINDOW_SIZE_RATIO_CHANGED,
+      900 / 1920,
+      480 / 1080,
+    );
+    expect(webContentsSetZoomFactorMock).toHaveBeenCalledTimes(1);
   });
 
   it('never persists maximized window bounds as the user window ratio', async () => {
@@ -1106,6 +1305,9 @@ describe('createMainWindow', () => {
     const { createMainWindow } = await import('../window');
 
     createMainWindow();
+    // Model the actual 960 DIP constructor zoom before widening the window.
+    currentZoomFactor = browserWindowMock.mock.calls[0][0].webPreferences.zoomFactor;
+    expect(currentZoomFactor).toBe(0.96);
     const willResizeHandler = onMock.mock.calls.find(
       ([eventName]) => eventName === 'will-resize',
     )?.[1] as ((event: { preventDefault: () => void }) => void) | undefined;

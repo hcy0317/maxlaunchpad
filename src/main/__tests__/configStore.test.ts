@@ -212,4 +212,25 @@ describe('configStore legacy custom styles', () => {
     expect(backup).toContain('windowSize:');
     expect(backup).toContain('windowScaleBasis:');
   });
+
+  it('leaves identical profile bytes untouched and backs up the previous version on change', async () => {
+    const { loadProfile, saveProfile } = await import('../configStore');
+    const profilePath = path.join(tempConfigHome, 'MaxLaunchpad', 'work.yaml');
+    const profile = { tabs: [{ id: '1', label: 'Work' }], keys: [] };
+    saveProfile(profile, profilePath);
+    const original = fs.readFileSync(profilePath, 'utf8');
+    const previousTime = new Date('2020-01-02T03:04:05Z');
+    fs.utimesSync(profilePath, previousTime, previousTime);
+
+    saveProfile(loadProfile(profilePath), profilePath);
+    expect(fs.statSync(profilePath).mtimeMs).toBe(previousTime.getTime());
+    const backups = path.join(tempConfigHome, 'MaxLaunchpad', 'backups');
+    expect(fs.existsSync(backups)).toBe(false);
+
+    saveProfile({ tabs: [], keys: [] }, profilePath);
+    const backupNames = fs.readdirSync(backups);
+    expect(backupNames).toHaveLength(1);
+    expect(fs.readFileSync(path.join(backups, backupNames[0]), 'utf8')).toBe(original);
+    expect(loadProfile(profilePath).tabs[0].label).toBe('');
+  });
 });

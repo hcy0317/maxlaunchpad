@@ -1,10 +1,9 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import React from 'react';
 
 import { DEFAULT_HIDE_ELEMENTS } from '../../../shared/constants';
 import type { AppSettings, KeyboardProfile } from '../../../shared/types';
 import i18n from '../../i18n';
-import { AppStateProvider, useAppState, useDispatch } from '../../state/store';
+import { type Action, AppStateProvider, useAppState, useDispatch } from '../../state/store';
 import { useConfigSync } from '../useConfigSync';
 
 // Mock electronAPI
@@ -23,7 +22,8 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
-  jest.clearAllMocks();
+  mockSaveSettings.mockReset().mockResolvedValue(undefined);
+  mockSaveProfile.mockReset().mockResolvedValue(undefined);
   jest.useFakeTimers();
 });
 
@@ -31,28 +31,6 @@ afterEach(() => {
   jest.useRealTimers();
   jest.restoreAllMocks();
 });
-
-// Test component that allows us to control state and observe behavior
-function _TestComponent({
-  onStateChange,
-}: {
-  onStateChange?: (
-    state: ReturnType<typeof useAppState>,
-    dispatch: ReturnType<typeof useDispatch>,
-  ) => void;
-}) {
-  const state = useAppState();
-  const dispatch = useDispatch();
-
-  useConfigSync();
-
-  React.useEffect(() => {
-    onStateChange?.(state, dispatch);
-  }, [state, dispatch, onStateChange]);
-
-  return null;
-}
-void _TestComponent;
 
 const mockSettings: AppSettings = {
   activeProfilePath: '/path/to/profile.yaml',
@@ -83,6 +61,27 @@ function createDeferred<T = void>() {
   });
 
   return { promise, resolve, reject };
+}
+
+function renderLoadedSync() {
+  const { result } = renderHook(
+    () => ({
+      state: useAppState(),
+      dispatch: useDispatch(),
+      flush: useConfigSync(),
+    }),
+    { wrapper: AppStateProvider },
+  );
+  act(() => {
+    result.current.dispatch({ type: 'SET_CONFIG', settings: mockSettings, profile: mockProfile });
+  });
+  return result;
+}
+
+async function expireDebounce() {
+  await act(async () => {
+    jest.advanceTimersByTime(1000);
+  });
 }
 
 describe('useConfigSync', () => {
@@ -207,7 +206,7 @@ describe('useConfigSync', () => {
     expect(mockSaveProfile).not.toHaveBeenCalled();
   });
 
-  it('should save after 1 second when config is dirty', async () => {
+  it('saves only settings after one second when the theme changes', async () => {
     let capturedDispatch: ReturnType<typeof useDispatch>;
 
     mockSaveSettings.mockResolvedValue(undefined);
@@ -255,7 +254,7 @@ describe('useConfigSync', () => {
         theme: 'dark',
       }),
     );
-    expect(mockSaveProfile).toHaveBeenCalledWith(mockProfile, '/path/to/profile.yaml');
+    expect(mockSaveProfile).not.toHaveBeenCalled();
   });
 
   it('should debounce multiple changes', async () => {
@@ -294,7 +293,7 @@ describe('useConfigSync', () => {
 
     // Make second change (should reset timer)
     act(() => {
-      capturedDispatch!({ type: 'UPDATE_SETTINGS', settings: { theme: 'dark' } });
+      capturedDispatch!({ type: 'UPDATE_SETTINGS', settings: { theme: 'light' } });
     });
 
     rerender();
@@ -315,7 +314,8 @@ describe('useConfigSync', () => {
 
     // Now should have saved once with final state
     expect(mockSaveSettings).toHaveBeenCalledTimes(1);
-    expect(mockSaveProfile).toHaveBeenCalledTimes(1);
+    expect(mockSaveSettings).toHaveBeenCalledWith(expect.objectContaining({ theme: 'light' }));
+    expect(mockSaveProfile).not.toHaveBeenCalled();
   });
 
   it('should set error on save failure', async () => {
@@ -477,7 +477,318 @@ describe('useConfigSync', () => {
     expect(mockSaveSettings).toHaveBeenLastCalledWith(
       expect.objectContaining({ theme: 'dark', customStyle: 'modern' }),
     );
+    expect(mockSaveProfile).not.toHaveBeenCalled();
+  });
+
+  it('saves a profile edit to the active path without applying unrelated settings', async () => {
+    const result = renderLoadedSync();
+    act(() => {
+      result.current.dispatch({ type: 'UPDATE_TAB', tabId: '1', label: 'Work' });
+    });
+    await expireDebounce();
+
+    expect(mockSaveSettings).not.toHaveBeenCalled();
+    expect(mockSaveProfile).toHaveBeenCalledTimes(1);
+    expect(mockSaveProfile).toHaveBeenCalledWith(
+      { tabs: [{ id: '1', label: 'Work' }], keys: [] },
+      mockSettings.activeProfilePath,
+    );
+    expect(result.current.state.ui.isConfigDirty).toBe(false);
+  });
+
+  it('flushes both edited files before a menu operation and cancels the timer', async () => {
+    const result = renderLoadedSync();
+    await act(async () => {
+      await result.current.flush();
+    });
+    expect(mockSaveSettings).not.toHaveBeenCalled();
+    expect(mockSaveProfile).not.toHaveBeenCalled();
+
+    act(() => {
+      result.current.dispatch({ type: 'UPDATE_TAB', tabId: '1', label: 'Work' });
+      result.current.dispatch({ type: 'UPDATE_SETTINGS', settings: { theme: 'light' } });
+    });
+    await act(async () => {
+      await result.current.flush();
+    });
+    expect(result.current.state.ui.isConfigDirty).toBe(false);
+    expect(mockSaveSettings).toHaveBeenCalledTimes(1);
+    expect(mockSaveProfile).toHaveBeenCalledTimes(1);
+    await expireDebounce();
+    expect(mockSaveSettings).toHaveBeenCalledTimes(1);
+    expect(mockSaveProfile).toHaveBeenCalledTimes(1);
+  });
+
+  it('shares an in-flight autosave with an immediate menu flush', async () => {
+    const result = renderLoadedSync();
+    const saving = createDeferred();
+    mockSaveProfile.mockReturnValueOnce(saving.promise);
+    act(() => {
+      result.current.dispatch({ type: 'UPDATE_TAB', tabId: '1', label: 'Work' });
+    });
+    await expireDebounce();
+
+    const flushed = jest.fn();
+    const menu = result.current.flush().then(flushed);
+    expect(mockSaveProfile).toHaveBeenCalledTimes(1);
+    expect(result.current.state.ui.isConfigDirty).toBe(true);
+    expect(flushed).not.toHaveBeenCalled();
+    await act(async () => {
+      saving.resolve();
+      await menu;
+    });
+    expect(mockSaveProfile).toHaveBeenCalledTimes(1);
+    expect(flushed).toHaveBeenCalledTimes(1);
+    expect(result.current.state.ui.isConfigDirty).toBe(false);
+  });
+
+  it('returns the latest persisted snapshot when an edit arrives during a menu flush', async () => {
+    const result = renderLoadedSync();
+    const saving = createDeferred();
+    mockSaveSettings.mockReturnValueOnce(saving.promise);
+    act(() => {
+      result.current.dispatch({ type: 'UPDATE_SETTINGS', settings: { theme: 'dark' } });
+    });
+    const menuFlush = result.current.flush();
+    act(() => {
+      result.current.dispatch({ type: 'UPDATE_TAB', tabId: '1', label: 'Latest' });
+    });
+    await act(async () => {
+      saving.resolve();
+      const snapshot = await menuFlush;
+      expect(snapshot?.settings.theme).toBe('dark');
+      expect(snapshot?.profile.tabs[0].label).toBe('Latest');
+    });
+    expect(mockSaveSettings).toHaveBeenCalledTimes(1);
+    expect(mockSaveProfile).toHaveBeenCalledWith(
+      result.current.state.profile,
+      mockSettings.activeProfilePath,
+    );
+    expect(result.current.state.ui.isConfigDirty).toBe(false);
+  });
+
+  it('does not re-save a completed copy when its source snapshot stayed current', async () => {
+    const result = renderLoadedSync();
+    const snapshot = await result.current.flush();
+    act(() =>
+      result.current.dispatch({ type: 'PROFILE_SAVED_AS', ...snapshot!, filePath: 'copy.yaml' }),
+    );
+    await expireDebounce();
+    expect(result.current.state.settings?.activeProfilePath).toBe('copy.yaml');
+    expect(result.current.state.profile).toBe(mockProfile);
+    expect(result.current.state.ui.isConfigDirty).toBe(false);
+    expect(mockSaveSettings).not.toHaveBeenCalled();
+    expect(mockSaveProfile).not.toHaveBeenCalled();
+  });
+
+  it('keeps a queued window resize when an open command commits in the same React batch', async () => {
+    const result = renderLoadedSync();
+    const source = await result.current.flush();
+    const target = { tabs: [{ id: '1', label: 'Other' }], keys: [] };
+    const windowSizeRatio = { width: 0.625, height: 0.5 };
+    act(() => {
+      result.current.dispatch({ type: 'UPDATE_SETTINGS', settings: { windowSizeRatio } });
+      result.current.dispatch({
+        type: 'PROFILE_OPENED',
+        source: source!,
+        conflictError: 'Changed during switch',
+        settings: { ...mockSettings, activeProfilePath: 'other.yaml' },
+        profile: target,
+      });
+    });
+    await expireDebounce();
+    expect(result.current.state.profile).toBe(target);
+    expect(result.current.state.ui.error).toBeNull();
+    expect(mockSaveSettings).toHaveBeenCalledWith({
+      ...mockSettings,
+      activeProfilePath: 'other.yaml',
+      windowSizeRatio,
+    });
+    expect(mockSaveProfile).not.toHaveBeenCalled();
+  });
+
+  it('stays on the source when a queued binding edit would otherwise land in the wrong file', async () => {
+    const result = renderLoadedSync();
+    const source = await result.current.flush();
+    act(() => {
+      result.current.dispatch({ type: 'UPDATE_TAB', tabId: '1', label: 'Late source edit' });
+      result.current.dispatch({
+        type: 'PROFILE_OPENED',
+        source: source!,
+        conflictError: 'Changed during switch',
+        settings: { ...mockSettings, activeProfilePath: 'other.yaml' },
+        profile: { tabs: [], keys: [] },
+      });
+    });
+    expect(result.current.state.ui.error).toBe('Changed during switch');
+    expect(result.current.state.settings).toBe(mockSettings);
+    await expireDebounce();
+    expect(mockSaveSettings).toHaveBeenCalledWith(mockSettings);
+    expect(mockSaveProfile).toHaveBeenCalledTimes(1);
+    expect(mockSaveProfile).toHaveBeenCalledWith(
+      { tabs: [{ id: '1', label: 'Late source edit' }], keys: [] },
+      mockSettings.activeProfilePath,
+    );
+    expect(result.current.state.ui.isConfigDirty).toBe(false);
+  });
+
+  it('retains edits committed while Save As is writing the selected copy', async () => {
+    const result = renderLoadedSync();
+    const filePath = 'copy.yaml';
+    const snapshot = await result.current.flush();
+    act(() => {
+      result.current.dispatch({ type: 'UPDATE_TAB', tabId: '1', label: 'Late edit' });
+      result.current.dispatch({ type: 'PROFILE_SAVED_AS', ...snapshot!, filePath });
+    });
+    expect(result.current.state.ui.isConfigDirty).toBe(true);
+    expect(result.current.state.settings?.activeProfilePath).toBe(filePath);
+    expect(result.current.state.profile?.tabs[0].label).toBe('Late edit');
+    await expireDebounce();
+    expect(mockSaveProfile).toHaveBeenCalledTimes(1);
+    expect(mockSaveProfile).toHaveBeenCalledWith(result.current.state.profile, filePath);
+    expect(mockSaveSettings).not.toHaveBeenCalled();
+    expect(result.current.state.ui.isConfigDirty).toBe(false);
+  });
+
+  it('does not lose an in-flight settings change or write it back to the old path after Save As', async () => {
+    const result = renderLoadedSync();
+    const snapshot = await result.current.flush();
+    const saving = createDeferred();
+    mockSaveSettings.mockReturnValueOnce(saving.promise);
+    act(() => {
+      result.current.dispatch({ type: 'UPDATE_SETTINGS', settings: { theme: 'dark' } });
+    });
+    await expireDebounce();
+    const filePath = 'new-location.yaml';
+    act(() => result.current.dispatch({ type: 'PROFILE_SAVED_AS', ...snapshot!, filePath }));
+    await expireDebounce();
+    expect(mockSaveSettings).toHaveBeenCalledTimes(1);
+    await act(async () => saving.resolve());
+    expect(mockSaveSettings).toHaveBeenLastCalledWith(
+      expect.objectContaining({ theme: 'dark', activeProfilePath: filePath }),
+    );
+    expect(mockSaveProfile).not.toHaveBeenCalled();
+    expect(result.current.state.ui.isConfigDirty).toBe(false);
+  });
+
+  it('keeps the newest profile on disk when the first settings response is delayed', async () => {
+    const result = renderLoadedSync();
+    const saving = createDeferred();
+    mockSaveSettings.mockReturnValueOnce(saving.promise);
+    act(() => {
+      result.current.dispatch({ type: 'UPDATE_SETTINGS', settings: { theme: 'dark' } });
+      result.current.dispatch({ type: 'UPDATE_TAB', tabId: '1', label: 'Older' });
+    });
+    await expireDebounce();
+    act(() => {
+      result.current.dispatch({ type: 'UPDATE_TAB', tabId: '1', label: 'Latest' });
+    });
+    await expireDebounce();
+
+    await act(async () => {
+      saving.resolve();
+    });
+    expect(mockSaveSettings).toHaveBeenCalledTimes(1);
+    expect(mockSaveProfile).toHaveBeenLastCalledWith(
+      { tabs: [{ id: '1', label: 'Latest' }], keys: [] },
+      mockSettings.activeProfilePath,
+    );
+    expect(result.current.state.ui.isConfigDirty).toBe(false);
+  });
+
+  it('retries only unconfirmed files after a partial save failure', async () => {
+    const result = renderLoadedSync();
+    mockSaveProfile.mockRejectedValueOnce(new Error('Disk full'));
+    act(() => {
+      result.current.dispatch({ type: 'UPDATE_SETTINGS', settings: { theme: 'light' } });
+      result.current.dispatch({ type: 'UPDATE_TAB', tabId: '1', label: 'Work' });
+    });
+    await expireDebounce();
+    expect(result.current.state.ui.isConfigDirty).toBe(true);
+    expect(result.current.state.ui.error).toBe(i18n.t('errors.failedToSaveConfiguration'));
+    await act(async () => {
+      await result.current.flush();
+    });
+    expect(mockSaveSettings).toHaveBeenCalledTimes(1);
     expect(mockSaveProfile).toHaveBeenCalledTimes(2);
+    expect(result.current.state.ui.isConfigDirty).toBe(false);
+  });
+
+  it('retries an unchanged key after a manual flush fails without rewriting confirmed settings', async () => {
+    const result = renderLoadedSync();
+    const key = { tabId: '1', id: 'Q', label: 'Example', filePath: 'app.exe' };
+    mockSaveProfile.mockRejectedValueOnce(new Error('Disk full'));
+    act(() => {
+      result.current.dispatch({ type: 'UPDATE_SETTINGS', settings: { theme: 'light' } });
+      result.current.dispatch({ type: 'UPDATE_KEY', key });
+    });
+    await act(async () => {
+      await expect(result.current.flush()).rejects.toThrow('Disk full');
+    });
+    await expireDebounce();
+    expect(mockSaveProfile).toHaveBeenCalledTimes(1);
+    act(() => result.current.dispatch({ type: 'UPDATE_KEY', key: { ...key } }));
+    await expireDebounce();
+    expect(mockSaveSettings).toHaveBeenCalledTimes(1);
+    expect(mockSaveProfile).toHaveBeenCalledTimes(2);
+    expect(result.current.state.ui.isConfigDirty).toBe(false);
+  });
+
+  it.each<[Action, typeof mockSaveProfile]>([
+    [{ type: 'UPDATE_SETTINGS', settings: { theme: 'dark' } }, mockSaveSettings],
+    [{ type: 'UPDATE_TAB', tabId: '1', label: 'Work' }, mockSaveProfile],
+    [
+      { type: 'UPDATE_KEY', key: { tabId: '1', id: 'Q', label: 'Example', filePath: 'app.exe' } },
+      mockSaveProfile,
+    ],
+  ])('retries %j with identical content only after a failed write', async (action, write) => {
+    const result = renderLoadedSync();
+    const first = createDeferred();
+    write.mockReturnValueOnce(first.promise);
+    act(() => result.current.dispatch(action));
+    await expireDebounce();
+    const saving = result.current.state;
+    act(() => result.current.dispatch(action));
+    expect(result.current.state).toBe(saving);
+    await expireDebounce();
+    expect(write).toHaveBeenCalledTimes(1);
+
+    await act(async () => first.reject(new Error('Disk full')));
+    act(() => result.current.dispatch({ type: 'SET_ERROR', error: null }));
+    await expireDebounce();
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(result.current.state.ui.isConfigDirty).toBe(true);
+    act(() => result.current.dispatch(action));
+    await expireDebounce();
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(result.current.state.ui.isConfigDirty).toBe(false);
+    const saved = result.current.state;
+    act(() => result.current.dispatch(action));
+    expect(result.current.state).toBe(saved);
+    await expireDebounce();
+    expect(write).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries failed settings with queued edits without surfacing an obsolete error', async () => {
+    const result = renderLoadedSync();
+    const saving = createDeferred();
+    mockSaveSettings.mockReturnValueOnce(saving.promise);
+    act(() => {
+      result.current.dispatch({ type: 'UPDATE_SETTINGS', settings: { theme: 'dark' } });
+    });
+    await expireDebounce();
+    act(() => {
+      result.current.dispatch({ type: 'UPDATE_TAB', tabId: '1', label: 'Latest' });
+    });
+    await expireDebounce();
+    await act(async () => {
+      saving.reject(new Error('First save failed'));
+    });
+
+    expect(mockSaveSettings).toHaveBeenCalledTimes(2);
+    expect(mockSaveProfile).toHaveBeenCalledTimes(1);
+    expect(result.current.state.ui.isConfigDirty).toBe(false);
+    expect(result.current.state.ui.error).toBeNull();
   });
 
   it('should cleanup timer on unmount', () => {

@@ -6,12 +6,15 @@ import { useAppState } from '../state/store';
 type CompactRowKey = 'rowF' | 'row1' | 'row2' | 'row3';
 type CompactHiddenRows = Record<CompactRowKey, boolean>;
 type RowMeasurements = Partial<Record<CompactRowKey, number>>;
+type RowHeights = { functionHeight: number; letterHeight: number };
 
 const COMPACT_ROW_KEYS: readonly CompactRowKey[] = ['rowF', 'row1', 'row2', 'row3'];
 const LETTER_ROW_KEYS: readonly CompactRowKey[] = ['row1', 'row2', 'row3'];
 const STARTUP_COMPACT_CHECK_DELAY_MS = 120;
 const STARTUP_COMPACT_MAX_ATTEMPTS = 40;
 const CUSTOM_STYLE_ID = 'custom-style';
+const FUNCTION_HEIGHT = '--keyboard-f-row-height';
+const LETTER_HEIGHT = '--keyboard-letter-row-height';
 
 function pickHiddenRows(hideElements: HideElements): CompactHiddenRows {
   return {
@@ -27,212 +30,96 @@ function parseCssPx(value: string): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-function readGridRowGap(element: Element | null): number {
-  if (!element) return 0;
-  return parseCssPx(window.getComputedStyle(element).rowGap);
+function readRowHeight(rowKey: CompactRowKey): number | undefined {
+  const row = document.querySelector<HTMLElement>(`[data-layout-row="${rowKey}"]`);
+  if (!row) return undefined;
+  let height = row.getBoundingClientRect().height;
+  row.querySelectorAll('.key-btn').forEach((button) => {
+    height = Math.max(height, button.getBoundingClientRect().height);
+  });
+  return height;
 }
 
-function getMaxChildHeight(element: HTMLElement, selector: string): number {
-  return Array.from(element.querySelectorAll<HTMLElement>(selector)).reduce((maxHeight, child) => {
-    return Math.max(maxHeight, child.getBoundingClientRect().height);
-  }, 0);
+function publishHeight(name: string, height: number): void {
+  const style = document.documentElement.style;
+  const value = `${height}px`;
+  if (Number.isFinite(height) && height > 0 && style.getPropertyValue(name) !== value) {
+    style.setProperty(name, value);
+  }
 }
 
-function readRootCssPxVariable(name: string): number {
-  return parseCssPx(window.getComputedStyle(document.documentElement).getPropertyValue(name));
-}
-
-function readRootCssNumberVariable(name: string, fallback: number): number {
-  const value = Number.parseFloat(
-    window.getComputedStyle(document.documentElement).getPropertyValue(name),
-  );
+function readFlex(style: CSSStyleDeclaration, name: string, fallback: number): number {
+  const value = Number.parseFloat(style.getPropertyValue(name));
   return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
-function writeRootCssPxVariable(name: string, value: number): number {
-  if (Number.isFinite(value) && value > 0) {
-    document.documentElement.style.setProperty(name, `${value}px`);
-  }
-  return value;
-}
+// A compact startup may have no full-layout measurements yet. Infer the original
+// heights once, then retain them even when a shrink changes the visible grid.
+function measureRowHeights(
+  root: CSSStyleDeclaration | null,
+  keyboardZone: Element,
+  letterStyle: CSSStyleDeclaration,
+  keyboardGap: number,
+  letterGap: number,
+): RowHeights | null {
+  const visibleHeights = LETTER_ROW_KEYS.map(readRowHeight).filter(
+    (height): height is number => height !== undefined,
+  );
+  const visibleMean = average(visibleHeights);
+  const measuredFunction = readRowHeight('rowF') ?? 0;
+  if (!root) return { functionHeight: measuredFunction, letterHeight: visibleMean ?? 0 };
 
-function getBaselineRowHeight(
-  name: string,
-  measuredValue: number,
-  shouldRefreshBaseline: boolean,
-): number {
-  const existingValue = readRootCssPxVariable(name);
-  if (shouldRefreshBaseline || existingValue <= 0) {
-    return writeRootCssPxVariable(name, measuredValue);
-  }
-  return existingValue;
-}
-
-function measureVisibleRowContributions(shouldRefreshBaseline: boolean): RowMeasurements {
-  const keyboardZone = document.querySelector('.keyboard-zone');
-  const letterRows = document.querySelector('.letter-keys-row');
-  const keyboardGap = readGridRowGap(keyboardZone);
-  const letterGap = readGridRowGap(letterRows);
-  const measurements: RowMeasurements = {};
-  const letterRowHeights: Array<{ rowKey: CompactRowKey; height: number }> = [];
-
-  const functionRow = document.querySelector<HTMLElement>('[data-layout-row="rowF"]');
-  if (functionRow) {
-    const functionRowHeight = Math.max(
-      functionRow.getBoundingClientRect().height,
-      getMaxChildHeight(functionRow, '.key-btn'),
-    );
-    const baselineFunctionRowHeight = getBaselineRowHeight(
-      '--keyboard-f-row-height',
-      functionRowHeight,
-      shouldRefreshBaseline,
-    );
-    measurements.rowF = baselineFunctionRowHeight + keyboardGap;
-  }
-
-  for (const rowKey of LETTER_ROW_KEYS) {
-    const row = document.querySelector<HTMLElement>(`[data-layout-row="${rowKey}"]`);
-    if (row) {
-      const letterRowHeight = Math.max(
-        row.getBoundingClientRect().height,
-        getMaxChildHeight(row, '.key-btn'),
-      );
-      letterRowHeights.push({ rowKey, height: letterRowHeight });
-    }
-  }
-
-  const averageLetterRowHeight = average(letterRowHeights.map((row) => row.height));
-  if (averageLetterRowHeight) {
-    const baselineLetterRowHeight = getBaselineRowHeight(
-      '--keyboard-letter-row-height',
-      averageLetterRowHeight,
-      shouldRefreshBaseline,
-    );
-    for (const row of letterRowHeights) {
-      measurements[row.rowKey] = baselineLetterRowHeight + letterGap;
-    }
-  }
-
-  return measurements;
-}
-
-function estimateFullLayoutRowContributions(): RowMeasurements {
-  const keyboardZone = document.querySelector<HTMLElement>('.keyboard-zone');
-  const letterRows = document.querySelector<HTMLElement>('.letter-keys-row');
-  const numRow = document.querySelector<HTMLElement>('.num-keys-row');
-  if (!keyboardZone || !letterRows) {
-    return {};
-  }
-
-  const keyboardGap = readGridRowGap(keyboardZone);
-  const letterGap = readGridRowGap(letterRows);
-  const visibleLetterRowHeights = LETTER_ROW_KEYS.map((rowKey) =>
-    document.querySelector<HTMLElement>(`[data-layout-row="${rowKey}"]`),
-  )
-    .filter((row): row is HTMLElement => Boolean(row))
-    .map((row) => Math.max(row.getBoundingClientRect().height, getMaxChildHeight(row, '.key-btn')));
-  const averageVisibleLetterRowHeight = average(visibleLetterRowHeights);
-  const functionRow = document.querySelector<HTMLElement>('[data-layout-row="rowF"]');
-  const measuredFunctionRowHeight = functionRow
-    ? Math.max(
-        functionRow.getBoundingClientRect().height,
-        getMaxChildHeight(functionRow, '.key-btn'),
-      )
-    : 0;
-
-  if (
-    averageVisibleLetterRowHeight &&
-    visibleLetterRowHeights.length > 0 &&
-    visibleLetterRowHeights.length < LETTER_ROW_KEYS.length
-  ) {
-    const letterRowHeight =
-      (averageVisibleLetterRowHeight * visibleLetterRowHeights.length) / LETTER_ROW_KEYS.length;
-    const functionRowHeight =
-      measuredFunctionRowHeight > 0
-        ? Math.min(measuredFunctionRowHeight, letterRowHeight * 0.9)
-        : letterRowHeight * 0.9;
-    const baselineFunctionRowHeight = writeRootCssPxVariable(
-      '--keyboard-f-row-height',
-      functionRowHeight,
-    );
-    const baselineLetterRowHeight = writeRootCssPxVariable(
-      '--keyboard-letter-row-height',
-      letterRowHeight,
-    );
-
+  if (visibleMean && visibleHeights.length < LETTER_ROW_KEYS.length) {
+    const letterHeight = (visibleMean * visibleHeights.length) / LETTER_ROW_KEYS.length;
+    const cap = letterHeight * 0.9;
     return {
-      rowF: baselineFunctionRowHeight + keyboardGap,
-      row1: baselineLetterRowHeight + letterGap,
-      row2: baselineLetterRowHeight + letterGap,
-      row3: baselineLetterRowHeight + letterGap,
+      functionHeight: measuredFunction > 0 ? Math.min(measuredFunction, cap) : cap,
+      letterHeight,
     };
   }
 
-  const letterPaddingTop = parseCssPx(window.getComputedStyle(letterRows).paddingTop);
   const keyboardHeight = keyboardZone.getBoundingClientRect().height;
-  const measuredNumRowHeight = numRow?.getBoundingClientRect().height ?? 0;
-  const numRowHeight = measuredNumRowHeight > 0 ? measuredNumRowHeight : 40;
-  const functionFlex = readRootCssNumberVariable('--keyboard-f-row-flex', 0.6);
-  const panelFlex = readRootCssNumberVariable('--keyboard-panel-row-flex', 3);
-  const totalFlex = functionFlex + panelFlex;
-  if (keyboardHeight <= 0 || totalFlex <= 0) {
-    return {};
-  }
-
-  const availableGridHeight = Math.max(0, keyboardHeight - keyboardGap);
-  const functionRowHeight = availableGridHeight * (functionFlex / totalFlex);
-  const panelHeight = availableGridHeight - functionRowHeight;
-  const letterRowsHeight = Math.max(0, panelHeight - numRowHeight);
-  const letterRowHeight = Math.max(
+  if (keyboardHeight <= 0) return null;
+  const numHeight = document.querySelector('.num-keys-row')?.getBoundingClientRect().height ?? 0;
+  const functionFlex = readFlex(root, '--keyboard-f-row-flex', 0.6);
+  const panelFlex = readFlex(root, '--keyboard-panel-row-flex', 3);
+  const available = Math.max(0, keyboardHeight - keyboardGap);
+  const functionHeight = available * (functionFlex / (functionFlex + panelFlex));
+  const letterSpace = Math.max(0, available - functionHeight - (numHeight > 0 ? numHeight : 40));
+  const letterHeight = Math.max(
     0,
-    (letterRowsHeight - letterPaddingTop - letterGap * (LETTER_ROW_KEYS.length - 1)) /
+    (letterSpace - parseCssPx(letterStyle.paddingTop) - letterGap * (LETTER_ROW_KEYS.length - 1)) /
       LETTER_ROW_KEYS.length,
   );
-
-  const baselineFunctionRowHeight = writeRootCssPxVariable(
-    '--keyboard-f-row-height',
-    functionRowHeight,
-  );
-  const baselineLetterRowHeight = writeRootCssPxVariable(
-    '--keyboard-letter-row-height',
-    letterRowHeight,
-  );
-
-  return {
-    rowF: baselineFunctionRowHeight + keyboardGap,
-    row1: baselineLetterRowHeight + letterGap,
-    row2: baselineLetterRowHeight + letterGap,
-    row3: baselineLetterRowHeight + letterGap,
-  };
+  return { functionHeight, letterHeight };
 }
 
-function readBaselineRowContributions(): RowMeasurements {
+function measureRowContributions(compact: boolean): RowMeasurements {
   const keyboardZone = document.querySelector('.keyboard-zone');
   const letterRows = document.querySelector('.letter-keys-row');
-  const keyboardGap = readGridRowGap(keyboardZone);
-  const letterGap = readGridRowGap(letterRows);
-  const functionRowHeight = readRootCssPxVariable('--keyboard-f-row-height');
-  const letterRowHeight = readRootCssPxVariable('--keyboard-letter-row-height');
+  if (!keyboardZone || !letterRows) return {};
+  const keyboardGap = parseCssPx(window.getComputedStyle(keyboardZone).rowGap);
+  const letterStyle = window.getComputedStyle(letterRows);
+  const letterGap = parseCssPx(letterStyle.rowGap);
+  const root = compact ? window.getComputedStyle(document.documentElement) : null;
+  let heights = root && {
+    functionHeight: parseCssPx(root.getPropertyValue(FUNCTION_HEIGHT)),
+    letterHeight: parseCssPx(root.getPropertyValue(LETTER_HEIGHT)),
+  };
+  if (!heights || heights.functionHeight <= 0 || heights.letterHeight <= 0) {
+    heights = measureRowHeights(root, keyboardZone, letterStyle, keyboardGap, letterGap);
+    if (!heights) return {};
+    // Finish all geometry reads before either write to avoid a second layout.
+    publishHeight(FUNCTION_HEIGHT, heights.functionHeight);
+    publishHeight(LETTER_HEIGHT, heights.letterHeight);
+  }
+  const { functionHeight, letterHeight } = heights;
   const measurements: RowMeasurements = {};
-
-  if (functionRowHeight > 0) {
-    measurements.rowF = functionRowHeight + keyboardGap;
+  if (functionHeight > 0) measurements.rowF = functionHeight + keyboardGap;
+  if (letterHeight > 0) {
+    for (const key of LETTER_ROW_KEYS) measurements[key] = letterHeight + letterGap;
   }
-
-  if (letterRowHeight > 0) {
-    measurements.row1 = letterRowHeight + letterGap;
-    measurements.row2 = letterRowHeight + letterGap;
-    measurements.row3 = letterRowHeight + letterGap;
-  }
-
   return measurements;
-}
-
-function hasBaselineRowHeights(): boolean {
-  return (
-    readRootCssPxVariable('--keyboard-f-row-height') > 0 &&
-    readRootCssPxVariable('--keyboard-letter-row-height') > 0
-  );
 }
 
 function average(values: number[]): number | null {
@@ -313,41 +200,51 @@ export function useCompactWindowHeight(): void {
       return;
     }
 
+    const compact = hasAnyHiddenRow(hideElements);
     let frame = 0;
+    let scheduled = false;
     const updateMeasurements = () => {
-      if (frame) {
-        window.cancelAnimationFrame(frame);
-      }
+      if (scheduled) return;
+      scheduled = true;
       frame = window.requestAnimationFrame(() => {
-        const shouldRefreshBaseline = !hasAnyHiddenRow(hideElements);
-        const nextMeasurements = shouldRefreshBaseline
-          ? measureVisibleRowContributions(true)
-          : hasBaselineRowHeights()
-            ? readBaselineRowContributions()
-            : estimateFullLayoutRowContributions();
+        scheduled = false;
         measurementsRef.current = {
           ...measurementsRef.current,
-          ...nextMeasurements,
+          ...measureRowContributions(compact),
         };
       });
     };
 
     updateMeasurements();
-    window.addEventListener('resize', updateMeasurements);
-
-    const resizeObserver =
-      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(updateMeasurements);
     const keyboardZone = document.querySelector('.keyboard-zone');
     const letterRows = document.querySelector('.letter-keys-row');
-    if (keyboardZone) resizeObserver?.observe(keyboardZone);
-    if (letterRows) resizeObserver?.observe(letterRows);
+    let resizeObserver: ResizeObserver | undefined;
+    if (typeof ResizeObserver !== 'undefined' && keyboardZone && letterRows) {
+      resizeObserver = new ResizeObserver(updateMeasurements);
+      resizeObserver.observe(keyboardZone);
+      resizeObserver.observe(letterRows);
+    }
+    // A media query can change row gaps inside a fixed-size keyboard.
+    let viewportWidth = window.innerWidth;
+    let viewportHeight = window.innerHeight;
+    const handleResize = () => {
+      if (
+        resizeObserver &&
+        viewportWidth === window.innerWidth &&
+        viewportHeight === window.innerHeight
+      ) {
+        return;
+      }
+      viewportWidth = window.innerWidth;
+      viewportHeight = window.innerHeight;
+      updateMeasurements();
+    };
+    window.addEventListener('resize', handleResize);
 
     return () => {
-      if (frame) {
-        window.cancelAnimationFrame(frame);
-      }
-      window.removeEventListener('resize', updateMeasurements);
+      if (scheduled) window.cancelAnimationFrame(frame);
       resizeObserver?.disconnect();
+      window.removeEventListener('resize', handleResize);
     };
   }, [hideElements]);
 
