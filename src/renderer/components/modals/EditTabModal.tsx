@@ -14,7 +14,7 @@ export function EditTabModal({ tabId }: EditTabModalProps) {
   const state = useAppState();
   const dispatch = useDispatch();
 
-  const currentLabel = selectTabLabel(state, tabId) ?? '';
+  const currentLabel = selectTabLabel(state.profile?.tabs, tabId) ?? '';
   const [label, setLabel] = useState(currentLabel);
 
   const handleSave = () => {

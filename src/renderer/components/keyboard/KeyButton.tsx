@@ -1,4 +1,4 @@
-import React, { DragEvent, ReactElement, useEffect, useRef, useState } from 'react';
+import React, { DragEvent, ReactElement, useState } from 'react';
 
 import type { KeyConfig } from '../../../shared/types';
 import { getBasename, getParentDirectory } from '../../../shared/utils';
@@ -6,21 +6,27 @@ import { useIcon } from '../../hooks/useIcon';
 import { IS_WINDOWS } from '../../platform';
 import type { KeyMoveLocation } from '../../state/store';
 import { useDispatch } from '../../state/store';
+import { useLongPressMove } from './useLongPressMove';
 
 interface KeyButtonProps {
   keyId: string;
   tabId: string;
   keyConfig: KeyConfig | undefined;
-  onClick: () => void;
-  onContextMenu: (e: React.MouseEvent) => void;
+  onClick: (key: KeyConfig) => void;
+  onContextMenu: (
+    e: React.MouseEvent,
+    tabId: string,
+    keyId: string,
+    key: KeyConfig | undefined,
+  ) => void;
   isHidden?: boolean;
   hideIcon?: boolean;
   hideText?: boolean;
   onMoveKey?: (source: KeyMoveLocation, target: KeyMoveLocation) => void;
-  onEdit?: () => void;
+  onEdit?: (tabId: string, keyId: string, key: KeyConfig | undefined) => void;
 }
 
-export function KeyButton({
+export const KeyButton = React.memo(function KeyButton({
   keyId,
   tabId,
   keyConfig,
@@ -34,17 +40,17 @@ export function KeyButton({
 }: KeyButtonProps): ReactElement {
   const dispatch = useDispatch();
   const [isDragOver, setIsDragOver] = useState(false);
-  const [isMoveSource, setIsMoveSource] = useState(false);
-  const longPressTimerRef = useRef<number | null>(null);
-  const cleanupMoveRef = useRef<() => void>(() => {});
-  const suppressClickRef = useRef(false);
-
   const filePath = keyConfig?.filePath;
+  const { isMoveSource, handlePointerDown, consumeMoveClick } = useLongPressMove({
+    kind: 'key',
+    source: { tabId, keyId },
+    onMove: filePath && !isHidden ? onMoveKey : undefined,
+  });
   const label = keyConfig?.label || '';
   const description = keyConfig?.description || '';
   const tooltip = description ? `${label} - ${description}` : label;
 
-  const icon = useIcon(keyConfig);
+  const icon = useIcon(keyConfig, Boolean(filePath) && !hideIcon && !isHidden);
   const shouldHideIcon = Boolean(hideIcon);
   const shouldHideText = Boolean(hideText);
 
@@ -60,118 +66,6 @@ export function KeyButton({
   ]
     .filter(Boolean)
     .join(' ');
-
-  useEffect(
-    () => () => {
-      cleanupMoveRef.current();
-    },
-    [],
-  );
-
-  const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
-    if (e.button > 0 || !keyConfig?.filePath || isHidden || !onMoveKey) return;
-    const moveKey: NonNullable<typeof onMoveKey> = onMoveKey;
-
-    const button = e.currentTarget;
-    const source: KeyMoveLocation = { tabId, keyId };
-    const startX = e.clientX;
-    const startY = e.clientY;
-    let moving = false;
-    let pointerMovedBeyondClickThreshold = false;
-    let currentTarget: HTMLElement | null = null;
-
-    const clearTarget = () => {
-      currentTarget?.classList.remove('move-target');
-      currentTarget = null;
-    };
-
-    const cleanup = () => {
-      if (longPressTimerRef.current !== null) {
-        window.clearTimeout(longPressTimerRef.current);
-        longPressTimerRef.current = null;
-      }
-      document.removeEventListener('pointermove', handlePointerMove);
-      document.removeEventListener('pointerup', handlePointerUp);
-      document.removeEventListener('pointercancel', handlePointerCancel);
-      button.classList.remove('move-source');
-      document.body.classList.remove('key-move-active');
-      clearTarget();
-      setIsMoveSource(false);
-      cleanupMoveRef.current = () => {};
-    };
-
-    const findTarget = (clientX: number, clientY: number): HTMLElement | null => {
-      const element = document.elementFromPoint(clientX, clientY);
-      const candidate = element?.closest<HTMLElement>('.key-btn[data-tab-id][data-key-id]');
-      if (!candidate || candidate.classList.contains('hidden')) return null;
-
-      const targetTabId = candidate.dataset.tabId;
-      const targetKeyId = candidate.dataset.keyId;
-      if (!targetTabId || !targetKeyId) return null;
-      if (targetTabId === source.tabId && targetKeyId === source.keyId) return null;
-      return candidate;
-    };
-
-    function handlePointerMove(event: PointerEvent) {
-      if (!moving) {
-        if (Math.hypot(event.clientX - startX, event.clientY - startY) > 8) {
-          pointerMovedBeyondClickThreshold = true;
-          suppressClickRef.current = true;
-          if (longPressTimerRef.current !== null) {
-            window.clearTimeout(longPressTimerRef.current);
-            longPressTimerRef.current = null;
-          }
-        }
-        return;
-      }
-
-      event.preventDefault();
-      const nextTarget = findTarget(event.clientX, event.clientY);
-      if (nextTarget !== currentTarget) {
-        clearTarget();
-        currentTarget = nextTarget;
-        currentTarget?.classList.add('move-target');
-      }
-    }
-
-    function handlePointerUp(event: PointerEvent) {
-      if (moving) {
-        event.preventDefault();
-        suppressClickRef.current = true;
-        const target = findTarget(event.clientX, event.clientY);
-        const targetTabId = target?.dataset.tabId;
-        const targetKeyId = target?.dataset.keyId;
-        if (targetTabId && targetKeyId) {
-          moveKey(source, { tabId: targetTabId, keyId: targetKeyId });
-        }
-        window.setTimeout(() => {
-          suppressClickRef.current = false;
-        }, 0);
-      } else if (pointerMovedBeyondClickThreshold) {
-        event.preventDefault();
-        window.setTimeout(() => {
-          suppressClickRef.current = false;
-        }, 0);
-      }
-      cleanup();
-    }
-
-    function handlePointerCancel() {
-      cleanup();
-    }
-
-    cleanupMoveRef.current = cleanup;
-    document.addEventListener('pointermove', handlePointerMove);
-    document.addEventListener('pointerup', handlePointerUp);
-    document.addEventListener('pointercancel', handlePointerCancel);
-    longPressTimerRef.current = window.setTimeout(() => {
-      moving = true;
-      suppressClickRef.current = true;
-      button.classList.add('move-source');
-      document.body.classList.add('key-move-active');
-      setIsMoveSource(true);
-    }, 200);
-  };
 
   const handleDragOver = (e: DragEvent<HTMLButtonElement>) => {
     e.preventDefault();
@@ -228,24 +122,14 @@ export function KeyButton({
   };
 
   const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
-    if (suppressClickRef.current) {
-      e.preventDefault();
-      e.stopPropagation();
-      suppressClickRef.current = false;
-      return;
-    }
-
-    if (e.detail > 1) {
-      return;
-    }
-
-    onClick();
+    if (consumeMoveClick(e) || e.detail > 1) return;
+    if (keyConfig?.filePath) onClick(keyConfig);
   };
 
   const handleDoubleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.preventDefault();
     e.stopPropagation();
-    onEdit?.();
+    onEdit?.(tabId, keyId, keyConfig);
   };
 
   return (
@@ -256,7 +140,7 @@ export function KeyButton({
       data-tab-id={tabId}
       onClick={handleClick}
       onDoubleClick={handleDoubleClick}
-      onContextMenu={onContextMenu}
+      onContextMenu={(e) => onContextMenu(e, tabId, keyId, keyConfig)}
       onPointerDown={handlePointerDown}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
@@ -281,4 +165,4 @@ export function KeyButton({
       )}
     </button>
   );
-}
+});

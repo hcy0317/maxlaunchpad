@@ -1,5 +1,5 @@
 import { DEFAULT_WINDOW_SIZE } from './constants';
-import type { WindowSize, WindowSizeRatio } from './types';
+import type { AppSettings, WindowSize, WindowSizeRatio } from './types';
 
 export interface WorkArea {
   x: number;
@@ -12,6 +12,13 @@ export interface WindowInteractionState {
   lockWindowCenter: boolean;
   isDragDropMode: boolean;
 }
+
+type DisplayLayout = { bounds: WindowSize; workArea: WindowSize };
+type SavedLayout = Pick<
+  AppSettings,
+  'windowSizeRatio' | 'contentScaleRatio' | 'windowSize' | 'windowScaleBasis'
+>;
+export type WindowLayout = Required<Pick<SavedLayout, 'windowSizeRatio' | 'contentScaleRatio'>>;
 
 const MIN_WINDOW_SIZE: WindowSize = { width: 480, height: 120 };
 const WINDOW_EDGE_MARGIN = 16;
@@ -150,6 +157,47 @@ function isFiniteWindowSize(size: WindowSize | null | undefined): size is Window
       size.width > 0 &&
       size.height > 0,
   );
+}
+
+// Display bounds are already in DIP. Only legacy sizes need a work-area scale basis.
+export function resolveWindowLayout(
+  settings: SavedLayout,
+  { bounds, workArea }: DisplayLayout,
+): { layout: WindowLayout; needsMigration: boolean } {
+  const { windowSizeRatio, contentScaleRatio, windowScaleBasis, windowSize } = settings;
+  const validSize =
+    isFiniteWindowSize(windowSizeRatio) &&
+    windowSizeRatio.width <= 1 &&
+    windowSizeRatio.height <= 1;
+  const validScale =
+    typeof contentScaleRatio === 'number' &&
+    Number.isFinite(contentScaleRatio) &&
+    contentScaleRatio > 0;
+  const basis = isFiniteWindowSize(windowScaleBasis) ? windowScaleBasis : null;
+  const legacySize = windowSize ?? DEFAULT_WINDOW_SIZE;
+
+  return {
+    layout: {
+      windowSizeRatio: validSize
+        ? windowSizeRatio
+        : getWindowSizeRatio(
+            basis
+              ? getLegacyDisplayAwareWindowSize(legacySize, basis, workArea)
+              : normalizeWindowSizeToWorkArea(legacySize, workArea),
+            bounds,
+          ),
+      contentScaleRatio: validScale
+        ? contentScaleRatio
+        : getContentScaleRatio(basis ? getLegacyDisplayScaleFactor(basis, workArea) : 1, bounds),
+    },
+    needsMigration:
+      !validSize || !validScale || windowSize !== undefined || windowScaleBasis !== undefined,
+  };
+}
+
+export function getLayoutForDisplay(layout: WindowLayout, { bounds, workArea }: DisplayLayout) {
+  const size = getWindowSizeFromRatio(layout.windowSizeRatio, bounds, workArea);
+  return { size, zoomFactor: getContentZoomFactor(layout.contentScaleRatio, bounds, size) };
 }
 
 export function normalizeWindowSizeToWorkArea(

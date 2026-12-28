@@ -1,12 +1,17 @@
 import type { ChangeEvent, KeyboardEvent, ReactElement } from 'react';
+import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { IS_MAC } from '../../platform';
 import { useAppState, useDispatch } from '../../state/store';
 
 export function SearchBox(): ReactElement {
+  const { searchQuery } = useAppState().ui;
+  return <SearchInput query={searchQuery} />;
+}
+
+const SearchInput = memo(function SearchInput({ query }: { query: string }) {
   const { t } = useTranslation();
-  const state = useAppState();
   const dispatch = useDispatch();
 
   const handleSearchChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -33,12 +38,12 @@ export function SearchBox(): ReactElement {
         id="search-input"
         className="menu-search-input"
         placeholder={placeholder}
-        value={state.ui.searchQuery}
+        value={query}
         onChange={handleSearchChange}
         onKeyDown={handleSearchKeyDown}
         style={{ paddingRight: '28px' }}
       />
-      {state.ui.searchQuery && (
+      {query && (
         <span onClick={handleClear} className="search-clear-btn">
           <span className="search-clear-icon" />
           <span className="search-clear-icon" style={{ transform: 'rotate(-45deg)' }} />
@@ -46,4 +51,4 @@ export function SearchBox(): ReactElement {
       )}
     </div>
   );
-}
+});

@@ -1,6 +1,6 @@
 import './styles/global.css';
 
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { VirtualKeyboard } from './components/keyboard/VirtualKeyboard';
@@ -31,7 +31,7 @@ function AppContent() {
     dispatch({ type: 'CLOSE_MODAL' });
   }, [dispatch]);
 
-  useConfigSync();
+  const flushCurrentConfig = useConfigSync();
 
   useCloseOnWindowHide(closeModal);
 
@@ -51,16 +51,28 @@ function AppContent() {
 
   useWindowTitle();
 
+  // StrictMode can replay the effect while the initial IPC is still in flight.
+  // Keep this request local to the mount so an explicit profile reload is always fresh.
+  const initialLoad = useRef<ReturnType<typeof window.electronAPI.loadConfig> | null>(null);
   useEffect(() => {
+    let active = true;
     async function load() {
       try {
-        const { settings, profile } = await window.electronAPI.loadConfig();
-        dispatch({ type: 'SET_CONFIG', settings, profile });
+        initialLoad.current ??= window.electronAPI.loadConfig();
+        const { settings, profile } = await initialLoad.current;
+        if (active) dispatch({ type: 'SET_CONFIG', settings, profile });
       } catch {
-        dispatch({ type: 'SET_ERROR', error: i18n.t('errors.failedToLoadConfiguration') });
+        if (active) {
+          dispatch({ type: 'SET_ERROR', error: i18n.t('errors.failedToLoadConfiguration') });
+        }
+      } finally {
+        initialLoad.current = null;
       }
     }
     void load();
+    return () => {
+      active = false;
+    };
   }, [dispatch]);
 
   if (state.ui.isLoading) {
@@ -113,7 +125,7 @@ function AppContent() {
 
   return (
     <div className={containerClass}>
-      <TopBar />
+      <TopBar flushCurrentConfig={flushCurrentConfig} />
       <VirtualKeyboard />
 
       {renderModal()}

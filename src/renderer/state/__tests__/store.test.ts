@@ -30,6 +30,46 @@ const profile: KeyboardProfile = {
 };
 
 describe('store reducer', () => {
+  it('does not dirty the configuration for repeated edits or missing targets', () => {
+    const loaded = reducer(initialState, { type: 'SET_CONFIG', settings, profile });
+    expect(reducer(loaded, { type: 'UPDATE_SETTINGS', settings: { theme: 'system' } })).toBe(
+      loaded,
+    );
+    expect(reducer(loaded, { type: 'UPDATE_KEY', key: { ...profile.keys[0] } })).toBe(loaded);
+    expect(reducer(loaded, { type: 'DELETE_KEY', tabId: '1', keyId: 'Z' })).toBe(loaded);
+    expect(reducer(loaded, { type: 'UPDATE_TAB', tabId: '1', label: 'One' })).toBe(loaded);
+    expect(reducer(loaded, { type: 'UPDATE_TAB', tabId: '3', label: 'Unknown' })).toBe(loaded);
+  });
+
+  it('never lets an old acknowledgement clear an edit to a newly loaded profile', () => {
+    const loaded = reducer(initialState, { type: 'SET_CONFIG', settings, profile });
+    const previous = reducer(loaded, { type: 'UPDATE_TAB', tabId: '1', label: 'Previous' });
+    const switched = reducer(previous, {
+      type: 'SET_CONFIG',
+      settings: { ...settings, activeProfilePath: 'next.yaml' },
+      profile,
+    });
+    const current = reducer(switched, { type: 'UPDATE_TAB', tabId: '1', label: 'Current' });
+    const staleAck = reducer(current, {
+      type: 'SET_CONFIG_DIRTY',
+      dirty: false,
+      revision: previous.ui.configRevision,
+    });
+    expect(staleAck).toBe(current);
+    expect(staleAck.ui.isConfigDirty).toBe(true);
+  });
+
+  it('keeps the same snapshot when a UI event repeats the current value', () => {
+    const loaded = reducer(initialState, { type: 'SET_CONFIG', settings, profile });
+    expect(reducer(loaded, { type: 'SET_ACTIVE_TAB', tabId: '1' })).toBe(loaded);
+    expect(reducer(loaded, { type: 'SET_SEARCH_QUERY', query: '' })).toBe(loaded);
+    expect(reducer(loaded, { type: 'CLOSE_MODAL' })).toBe(loaded);
+
+    const pressed = reducer(loaded, { type: 'SET_MENU_REVEAL_KEY_PRESSED', pressed: true });
+    expect(pressed.ui.isMenuRevealKeyPressed).toBe(true);
+    expect(reducer(pressed, { type: 'SET_MENU_REVEAL_KEY_PRESSED', pressed: true })).toBe(pressed);
+  });
+
   it('keeps drag/drop runtime-only on config load unless center lock is enabled', () => {
     const runtimeDragState = {
       ...initialState,

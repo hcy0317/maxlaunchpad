@@ -4,17 +4,51 @@ import {
   getCenteredWindowPosition,
   getContentScaleRatio,
   getContentZoomFactor,
+  getLayoutForDisplay,
   getLegacyDisplayAwareWindowSize,
   getLegacyDisplayScaleFactor,
   getWindowSizeFromRatio,
   getWindowSizeRatio,
   normalizeWindowSizeToWorkArea,
+  resolveWindowLayout,
   shouldAllowWindowMovement,
   shouldAllowWindowResize,
   shouldPersistWindowSize,
 } from '../windowBehavior';
 
 describe('windowBehavior', () => {
+  it('migrates only missing or invalid ratios and keeps a canonical layout stable', () => {
+    const display = {
+      bounds: { width: 1920, height: 1080 },
+      workArea: { width: 1920, height: 1040 },
+    };
+    const size = { width: 0.6, height: 0.5 };
+    const { layout, needsMigration } = resolveWindowLayout(
+      { windowSizeRatio: size, contentScaleRatio: Number.NaN },
+      display,
+    );
+    expect(needsMigration).toBe(true);
+    expect(layout).toEqual({ windowSizeRatio: size, contentScaleRatio: 1 / 1920 });
+    expect(resolveWindowLayout(layout, display)).toEqual({ layout, needsMigration: false });
+    expect(getLayoutForDisplay(layout, display)).toEqual({
+      size: { width: 1152, height: 540 },
+      zoomFactor: 1,
+    });
+    expect(
+      resolveWindowLayout(
+        {
+          windowSizeRatio: { width: 1.1, height: 0 },
+          windowSize: { width: 960, height: 540 },
+          contentScaleRatio: 0.75 / 1920,
+        },
+        display,
+      ),
+    ).toEqual({
+      layout: { windowSizeRatio: { width: 0.5, height: 0.5 }, contentScaleRatio: 0.75 / 1920 },
+      needsMigration: true,
+    });
+  });
+
   it('keeps lock-center authoritative over drag-drop mode for movement only', () => {
     const lockedDragDrop = { lockWindowCenter: true, isDragDropMode: true };
 

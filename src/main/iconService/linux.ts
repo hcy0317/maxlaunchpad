@@ -1,54 +1,8 @@
 import { app, NativeImage, nativeImage } from 'electron';
-import fs from 'fs';
+import { access, readdir, readFile } from 'fs/promises';
 import path from 'path';
 
 import type { KeyConfig } from '../../shared/types';
-
-export async function extractIcon(keyConfig: KeyConfig): Promise<NativeImage | null> {
-  const strategies = getExtractionStrategies(keyConfig);
-
-  for (const strategy of strategies) {
-    const icon = await strategy();
-    if (icon) return icon;
-  }
-
-  return null;
-}
-
-function getExtractionStrategies(keyConfig: KeyConfig): Array<() => Promise<NativeImage | null>> {
-  const targetPath = keyConfig.iconPath || keyConfig.filePath;
-
-  return [() => extractFromDesktopEntry(targetPath), () => getSystemIcon(targetPath)];
-}
-
-async function getSystemIcon(targetPath: string): Promise<NativeImage | null> {
-  try {
-    return await app.getFileIcon(targetPath, { size: 'large' });
-  } catch {
-    return null;
-  }
-}
-
-async function extractFromDesktopEntry(executablePath: string): Promise<NativeImage | null> {
-  try {
-    const iconName = resolveIconName(executablePath);
-    if (!iconName) return null;
-
-    if (path.isAbsolute(iconName)) {
-      return loadIconFromPath(iconName);
-    }
-
-    return findIconInThemes(iconName) || findIconInPixmaps(iconName);
-  } catch {
-    return null;
-  }
-}
-
-function loadIconFromPath(iconPath: string): NativeImage | null {
-  if (!fs.existsSync(iconPath)) return null;
-  const icon = nativeImage.createFromPath(iconPath);
-  return icon.isEmpty() ? null : icon;
-}
 
 const THEMES = [
   'Yaru',
@@ -75,6 +29,7 @@ const SIZES = [
 ];
 const EXTENSIONS = ['.png', '.svg', '.xpm', '.ico'];
 const DESKTOP_DIR = '/usr/share/applications';
+const READ_LIMIT = 16;
 
 function getIconBaseDirs(): string[] {
   const home = process.env.HOME || '';
@@ -97,96 +52,157 @@ function getIconBaseDirs(): string[] {
     iconDirs.add(path.join(root, 'icons'));
   }
 
-  return Array.from(iconDirs).filter((dir) => fs.existsSync(dir));
+  return Array.from(iconDirs);
 }
 
-function resolveIconName(executablePath: string): string | null {
-  if (executablePath.endsWith('.desktop') && fs.existsSync(executablePath)) {
-    const name = parseIconFromDesktopFile(executablePath);
-    if (name) return name;
-  }
+type DesktopEntry = { exec?: string; icon?: string };
 
-  const execName = path.basename(executablePath);
+// Overlapping cold misses share metadata. Release it, including negative
+// lookups, after the last search so newly installed apps appear on the next visit.
+class IconLookup {
+  private readonly roots = getIconBaseDirs();
+  private readonly directories = new Map<string, Promise<Set<string> | null>>();
+  private readonly entries = new Map<string, Promise<DesktopEntry>>();
+  private readonly batches: Promise<DesktopEntry[]>[] = [];
+  private desktopFiles?: Promise<string[]>;
+  private active = 0;
+  private readonly waiting: Array<() => void> = [];
 
-  if (fs.existsSync(DESKTOP_DIR)) {
+  private async read<T>(task: () => Promise<T>): Promise<T> {
+    if (this.active < READ_LIMIT) this.active++;
+    else await new Promise<void>((resolve) => this.waiting.push(resolve));
     try {
-      const files = fs.readdirSync(DESKTOP_DIR);
-      for (const file of files) {
-        if (!file.endsWith('.desktop')) continue;
-
-        const content = fs.readFileSync(path.join(DESKTOP_DIR, file), 'utf-8');
-        const execMatch = content.match(/^Exec\s*=\s*(.+)$/m);
-        if (execMatch && execMatch[1].includes(execName)) {
-          const iconMatch = content.match(/^Icon\s*=\s*(.+)$/m);
-          if (iconMatch) return iconMatch[1].trim();
-        }
-      }
-    } catch {
-      // Ignore read errors
+      return await task();
+    } finally {
+      const next = this.waiting.shift();
+      if (next) next();
+      else this.active--;
     }
   }
 
-  return execName.toLowerCase();
-}
+  private list(dir: string): Promise<Set<string> | null> {
+    let pending = this.directories.get(dir);
+    if (!pending) {
+      pending = this.read(() => readdir(dir)).then(
+        (names) => new Set(names),
+        // A searchable directory may deny listing but allow a known file to be opened.
+        (error: NodeJS.ErrnoException) =>
+          error.code === 'ENOENT' || error.code === 'ENOTDIR' ? new Set<string>() : null,
+      );
+      this.directories.set(dir, pending);
+    }
+    return pending;
+  }
 
-function parseIconFromDesktopFile(filePath: string): string | null {
-  try {
-    const content = fs.readFileSync(filePath, 'utf-8');
-    const match = content.match(/^Icon\s*=\s*(.+)$/m);
-    return match ? match[1].trim() : null;
-  } catch {
+  private desktop(file: string): Promise<DesktopEntry> {
+    let pending = this.entries.get(file);
+    if (!pending) {
+      pending = this.read(() => readFile(file, 'utf8')).then(
+        (text) => ({
+          exec: text.match(/^Exec\s*=\s*(.+)$/m)?.[1],
+          icon: text.match(/^Icon\s*=\s*(.+)$/m)?.[1].trim(),
+        }),
+        () => ({}),
+      );
+      this.entries.set(file, pending);
+    }
+    return pending;
+  }
+
+  private async resolveIconName(target: string): Promise<string> {
+    if (target.endsWith('.desktop')) {
+      const entry = await this.desktop(target);
+      if (entry.icon) return entry.icon;
+    }
+    const executable = path.basename(target);
+    this.desktopFiles ??= this.list(DESKTOP_DIR).then((names) =>
+      Array.from(names ?? []).filter((name) => name.endsWith('.desktop')),
+    );
+    const files = await this.desktopFiles;
+    // Read ahead one batch while preserving the original directory order and
+    // first substring match. An early hit need not load every desktop file.
+    for (let i = 0; i < files.length; i += READ_LIMIT) {
+      const batch = (this.batches[i / READ_LIMIT] ??= Promise.all(
+        files.slice(i, i + READ_LIMIT).map((file) => this.desktop(path.join(DESKTOP_DIR, file))),
+      ));
+      for (const entry of await batch) {
+        if (entry.icon && entry.exec?.includes(executable)) return entry.icon;
+      }
+    }
+    return executable.toLowerCase();
+  }
+
+  private async load(file: string, listed: boolean): Promise<NativeImage | null> {
+    try {
+      if (!listed) await this.read(() => access(file));
+      const icon = nativeImage.createFromPath(file);
+      return icon.isEmpty() ? null : icon;
+    } catch {
+      return null;
+    }
+  }
+
+  private async findIn(dir: string, names: string[]): Promise<NativeImage | null> {
+    const files = await this.list(dir);
+    for (const name of names) {
+      for (const ext of EXTENSIONS) {
+        const file = `${name}${ext}`;
+        const listed = files !== null && !file.includes('/');
+        if (listed && !files.has(file)) continue;
+        const icon = await this.load(path.join(dir, file), listed);
+        if (icon) return icon;
+      }
+    }
+    return null;
+  }
+
+  async find(target: string): Promise<NativeImage | null> {
+    const iconName = await this.resolveIconName(target);
+    if (!iconName) return null;
+    if (path.isAbsolute(iconName)) return this.load(iconName, false);
+    const ext = path.extname(iconName);
+    const name = EXTENSIONS.includes(ext) ? iconName.slice(0, -ext.length) : iconName;
+    const names = name.endsWith('-symbolic') ? [name] : [name, `${name}-symbolic`];
+    for (const base of this.roots) {
+      const themes = await this.list(base);
+      for (const theme of THEMES) {
+        if (themes && !themes.has(theme)) continue;
+        const root = path.join(base, theme);
+        const sizes = await this.list(root);
+        for (const size of SIZES) {
+          if (sizes && !sizes.has(size)) continue;
+          const icon = await this.findIn(path.join(root, size, 'apps'), names);
+          if (icon) return icon;
+        }
+      }
+    }
+    for (const dir of [
+      '/usr/share/pixmaps',
+      path.join(process.env.HOME || '', '.local/share/pixmaps'),
+    ]) {
+      const icon = await this.findIn(dir, [name]);
+      if (icon) return icon;
+    }
     return null;
   }
 }
 
-function stripExtension(iconName: string): string {
-  const ext = path.extname(iconName);
-  if (ext && EXTENSIONS.includes(ext)) {
-    return iconName.substring(0, iconName.length - ext.length);
+let lookup: IconLookup | undefined;
+let activeSearches = 0;
+
+export async function extractIcon(keyConfig: KeyConfig): Promise<NativeImage | null> {
+  const target = keyConfig.iconPath || keyConfig.filePath;
+  lookup ??= new IconLookup();
+  activeSearches++;
+  try {
+    const icon = await lookup.find(target);
+    if (icon) return icon;
+  } finally {
+    if (--activeSearches === 0) lookup = undefined;
   }
-  return iconName;
-}
-
-function findIconInThemes(iconName: string): NativeImage | null {
-  const baseDirs = getIconBaseDirs();
-  const searchName = stripExtension(iconName);
-  const namesToTry = [searchName];
-
-  if (!searchName.endsWith('-symbolic')) {
-    namesToTry.push(`${searchName}-symbolic`);
+  try {
+    return await app.getFileIcon(target, { size: 'large' });
+  } catch {
+    return null;
   }
-
-  for (const baseDir of baseDirs) {
-    for (const theme of THEMES) {
-      for (const size of SIZES) {
-        for (const name of namesToTry) {
-          for (const ext of EXTENSIONS) {
-            const icon = loadIconFromPath(path.join(baseDir, theme, size, 'apps', `${name}${ext}`));
-            if (icon) return icon;
-          }
-        }
-      }
-    }
-  }
-
-  return null;
-}
-
-function findIconInPixmaps(iconName: string): NativeImage | null {
-  const pixmapDirs = [
-    '/usr/share/pixmaps',
-    path.join(process.env.HOME || '', '.local/share/pixmaps'),
-  ];
-  const searchName = stripExtension(iconName);
-
-  for (const pixmapDir of pixmapDirs) {
-    if (!fs.existsSync(pixmapDir)) continue;
-
-    for (const ext of EXTENSIONS) {
-      const icon = loadIconFromPath(path.join(pixmapDir, `${searchName}${ext}`));
-      if (icon) return icon;
-    }
-  }
-
-  return null;
 }

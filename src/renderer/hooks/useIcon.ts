@@ -1,12 +1,16 @@
 import { initials } from '@dicebear/collection';
 import { createAvatar } from '@dicebear/core';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
+import { FUNCTION_KEYS, LETTER_KEYS, NUM_KEYS } from '../../shared/constants';
 import type { KeyConfig } from '../../shared/types';
 import { getBasename, getCacheKey, isHttpUrl } from '../../shared/utils';
 
-// Global memory cache to avoid unnecessary IPC calls during the same session
+// Keep at most one full keyboard's worth of local icons across profile changes.
+const MAX_CACHED_ICONS = FUNCTION_KEYS.length + LETTER_KEYS.length * NUM_KEYS.length;
 const iconCache = new Map<string, string>();
+const pendingIcons = new Map<string, Promise<string | null>>();
+type IconResult = { cacheKey: string; value: string };
 
 function generateFallbackIcon(filePath: string): string {
   const basename = getBasename(filePath) || 'App';
@@ -44,66 +48,74 @@ function resolveDirectIcon(keyConfig: KeyConfig): string | null {
   return null;
 }
 
-/**
- * Hook to load an icon for a given key config.
- * Supports both local file paths and remote URLs (HTTP/HTTPS).
- * Returns a dataURL string (either real icon or fallback), or null while loading.
- */
-export function useIcon(keyConfig: KeyConfig | undefined): string | null {
-  // Memoize cache key to stabilize dependencies where possible
-  const cacheKey = useMemo(() => (keyConfig ? getCacheKey(keyConfig) : null), [keyConfig]);
+function cacheIcon(cacheKey: string, value: string): string {
+  if (iconCache.size >= MAX_CACHED_ICONS) {
+    const oldest = iconCache.keys().next().value;
+    if (oldest !== undefined) iconCache.delete(oldest);
+  }
+  iconCache.set(cacheKey, value);
+  return value;
+}
 
-  const [icon, setIcon] = useState<string | null>(() => {
-    if (!cacheKey) return null;
-    return iconCache.get(cacheKey) ?? null;
-  });
+async function fetchLocalIcon(keyConfig: KeyConfig, cacheKey: string): Promise<string | null> {
+  try {
+    const { dataUrl } = await window.electronAPI.getIcon(keyConfig);
+    if (dataUrl) return cacheIcon(cacheKey, dataUrl);
+  } catch {
+    // A rejected IPC call uses the same fallback as an unsuccessful extraction.
+  }
+  return null;
+}
+
+function loadLocalIcon(keyConfig: KeyConfig, cacheKey: string): Promise<string | null> {
+  // Another component can finish loading between this key's render and its effect.
+  const cached = iconCache.get(cacheKey);
+  if (cached) return Promise.resolve(cached);
+  const pending = pendingIcons.get(cacheKey);
+  if (pending) return pending;
+
+  const request = fetchLocalIcon(keyConfig, cacheKey).finally(() => pendingIcons.delete(cacheKey));
+  pendingIcons.set(cacheKey, request);
+  return request;
+}
+
+/** A hidden key may finish fading out its current icon, but never starts a new request. */
+export function useIcon(keyConfig: KeyConfig | undefined, enabled = true): string | null {
+  const cacheKey = useMemo(() => (keyConfig ? getCacheKey(keyConfig) : null), [keyConfig]);
+  const ready = useMemo(() => {
+    if (!enabled || !keyConfig || !cacheKey) return null;
+    const value = resolveDirectIcon(keyConfig) ?? iconCache.get(cacheKey);
+    return value ? { cacheKey, value } : null;
+  }, [cacheKey, enabled, keyConfig]);
+  const [loaded, setLoaded] = useState<IconResult | null>(null);
+  const icon = ready ?? (loaded?.cacheKey === cacheKey ? loaded : null);
+  const displayed = useRef<IconResult | null>(null);
+
+  // Retain only an icon this button has actually displayed. Ready sources are
+  // derived during render and don't need an extra commit to start a fade later.
+  useLayoutEffect(() => {
+    if (enabled) displayed.current = icon;
+    else if (displayed.current?.cacheKey !== cacheKey) displayed.current = null;
+  }, [enabled, cacheKey, icon]);
 
   useEffect(() => {
-    if (!keyConfig || !cacheKey) {
-      setIcon(null);
-      return;
-    }
+    if (!enabled || !keyConfig || !cacheKey || icon) return;
 
-    // 1. Memory Cache Hit
-    if (iconCache.has(cacheKey)) {
-      setIcon(iconCache.get(cacheKey)!);
-      return;
-    }
-
-    // 2. Direct URL Handling (Synchronous)
-    const directIcon = resolveDirectIcon(keyConfig);
-    if (directIcon) {
-      iconCache.set(cacheKey, directIcon);
-      setIcon(directIcon);
-      return;
-    }
-
-    // 3. Local File Handling (Asynchronous)
-    let isMounted = true;
-    setIcon(null); // Reset icon while loading
-
-    const fetchIcon = async () => {
-      try {
-        const { dataUrl } = await window.electronAPI.getIcon(keyConfig);
-        if (!isMounted) return;
-
-        const finalIcon = dataUrl ?? generateFallbackIcon(keyConfig.filePath);
-        iconCache.set(cacheKey, finalIcon);
-        setIcon(finalIcon);
-      } catch {
-        if (!isMounted) return;
-        const fallback = generateFallbackIcon(keyConfig.filePath);
-        iconCache.set(cacheKey, fallback);
-        setIcon(fallback);
-      }
-    };
-
-    void fetchIcon();
-
+    let active = true;
+    void loadLocalIcon(keyConfig, cacheKey).then((result) => {
+      if (!active) return;
+      // A transient miss after every consumer left must not poison later visits.
+      const value =
+        result ??
+        iconCache.get(cacheKey) ??
+        cacheIcon(cacheKey, generateFallbackIcon(keyConfig.filePath));
+      setLoaded({ cacheKey, value });
+    });
     return () => {
-      isMounted = false;
+      active = false;
     };
-  }, [cacheKey, keyConfig]);
+  }, [cacheKey, enabled, icon, keyConfig]);
 
-  return icon;
+  if (enabled) return icon?.value ?? null;
+  return displayed.current?.cacheKey === cacheKey ? displayed.current.value : null;
 }

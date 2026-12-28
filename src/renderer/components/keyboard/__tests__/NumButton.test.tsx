@@ -13,6 +13,7 @@ function dispatchPointerEvent(
 describe('NumButton', () => {
   it('switches tabs immediately on ordinary click', () => {
     const onClick = jest.fn();
+    const onContextMenu = jest.fn();
 
     render(
       <NumButton
@@ -20,13 +21,17 @@ describe('NumButton', () => {
         label="Main"
         isSelected={false}
         onClick={onClick}
-        onContextMenu={jest.fn()}
+        onContextMenu={onContextMenu}
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /1 Main/ }));
+    const button = screen.getByRole('button', { name: /1 Main/ });
+    fireEvent.click(button);
+    fireEvent.contextMenu(button);
 
     expect(onClick).toHaveBeenCalledTimes(1);
+    expect(onClick).toHaveBeenCalledWith('1');
+    expect(onContextMenu).toHaveBeenCalledWith(expect.anything(), '1');
   });
 
   it('suppresses tab switch after movement cancels a pending tab move', () => {

@@ -28,6 +28,7 @@ function renderKeyButton(overrides: Partial<ComponentProps<typeof KeyButton>> = 
   };
   const onClick = jest.fn();
   const onEdit = jest.fn();
+  const onContextMenu = jest.fn();
 
   render(
     <AppStateProvider>
@@ -37,7 +38,7 @@ function renderKeyButton(overrides: Partial<ComponentProps<typeof KeyButton>> = 
         keyConfig={keyConfig}
         onClick={onClick}
         onEdit={onEdit}
-        onContextMenu={jest.fn()}
+        onContextMenu={onContextMenu}
         {...overrides}
       />
     </AppStateProvider>,
@@ -45,7 +46,9 @@ function renderKeyButton(overrides: Partial<ComponentProps<typeof KeyButton>> = 
 
   return {
     button: screen.getByTitle('Demo'),
+    keyConfig,
     onClick,
+    onContextMenu,
     onEdit,
   };
 }
@@ -60,12 +63,19 @@ describe('KeyButton', () => {
   });
 
   it('launches immediately on single click', () => {
-    const { button, onClick, onEdit } = renderKeyButton();
+    const { button, keyConfig, onClick, onEdit } = renderKeyButton();
 
     fireEvent.click(button, { detail: 1 });
 
     expect(onClick).toHaveBeenCalledTimes(1);
+    expect(onClick).toHaveBeenCalledWith(keyConfig);
     expect(onEdit).not.toHaveBeenCalled();
+  });
+
+  it('passes the location and current binding to the shared context menu handler', () => {
+    const { button, keyConfig, onContextMenu } = renderKeyButton();
+    fireEvent.contextMenu(button);
+    expect(onContextMenu).toHaveBeenCalledWith(expect.anything(), '1', 'Q', keyConfig);
   });
 
   it('suppresses launch after movement cancels a pending key move', () => {
@@ -83,12 +93,13 @@ describe('KeyButton', () => {
 
   it('opens editing on double click without scheduling delayed launch work', () => {
     const setTimeoutSpy = jest.spyOn(window, 'setTimeout');
-    const { button, onClick, onEdit } = renderKeyButton();
+    const { button, keyConfig, onClick, onEdit } = renderKeyButton();
 
     fireEvent.click(button, { detail: 1 });
     fireEvent.doubleClick(button, { detail: 2 });
 
     expect(onEdit).toHaveBeenCalledTimes(1);
+    expect(onEdit).toHaveBeenCalledWith('1', 'Q', keyConfig);
     expect(onClick).toHaveBeenCalledTimes(1);
     expect(setTimeoutSpy).not.toHaveBeenCalled();
   });

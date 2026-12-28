@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, fireEvent, renderHook } from '@testing-library/react';
 
 import { DEFAULT_HIDE_ELEMENTS } from '../../../shared/constants';
 import type { AppSettings, KeyboardProfile, KeyConfig } from '../../../shared/types';
@@ -83,6 +83,51 @@ function createWheelEvent(deltaY: number, target: Element): WheelEvent {
 }
 
 describe('useKeyboardNav', () => {
+  it('keeps subscriptions intact and uses the latest tab, binding and reveal key', () => {
+    const { result } = renderHook(
+      () => {
+        useKeyboardNav();
+        return { state: useAppState(), dispatch: useDispatch() };
+      },
+      { wrapper: AppStateProvider },
+    );
+    const { dispatch } = result.current;
+    act(() => {
+      dispatch({
+        type: 'SET_CONFIG',
+        settings: { ...mockSettings, hideElements: { ...DEFAULT_HIDE_ELEMENTS, menu: true } },
+        profile: mockProfile,
+      });
+    });
+    const addListener = jest.spyOn(window, 'addEventListener');
+    const removeListener = jest.spyOn(window, 'removeEventListener');
+    try {
+      fireEvent.keyDown(window, { key: '2' });
+      const updatedKey = { ...mockLetterKey, tabId: '2', filePath: '/changed' };
+      act(() => {
+        dispatch({ type: 'UPDATE_KEY', key: updatedKey });
+        dispatch({ type: 'SET_SEARCH_QUERY', query: 'changed' });
+        dispatch({ type: 'UPDATE_SETTINGS', settings: { menuRevealKey: 'Shift' } });
+      });
+      fireEvent.keyDown(window, { key: 'q' });
+      expect(mockLaunchProgram).toHaveBeenCalledWith(updatedKey);
+      fireEvent.keyDown(window, { key: 'Alt' });
+      expect(result.current.state.ui.isMenuRevealKeyPressed).toBe(false);
+      fireEvent.keyDown(window, { key: 'Shift' });
+      expect(result.current.state.ui.isMenuRevealKeyPressed).toBe(true);
+      fireEvent.keyUp(window, { key: 'Shift' });
+      expect(result.current.state.ui.isMenuRevealKeyPressed).toBe(false);
+      for (const spy of [addListener, removeListener]) {
+        expect(spy.mock.calls.map(([event]) => event)).not.toContain('keydown');
+        expect(spy.mock.calls.map(([event]) => event)).not.toContain('keyup');
+        expect(spy.mock.calls.map(([event]) => event)).not.toContain('wheel');
+      }
+    } finally {
+      addListener.mockRestore();
+      removeListener.mockRestore();
+    }
+  });
+
   describe('Number key navigation', () => {
     it('should switch tab when pressing number keys 1-0', () => {
       let capturedState: ReturnType<typeof useAppState>;

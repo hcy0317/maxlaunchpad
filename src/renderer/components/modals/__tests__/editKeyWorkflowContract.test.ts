@@ -6,22 +6,12 @@ function readProjectFile(...segments: string[]): string {
 }
 
 describe('edit key workflow contract', () => {
-  it('opens key editing from a key button double click without delayed launch timing', () => {
+  it('keeps the key double click independent of delayed launch timing', () => {
     const keyButton = readProjectFile('src', 'renderer', 'components', 'keyboard', 'KeyButton.tsx');
-    const virtualKeyboard = readProjectFile(
-      'src',
-      'renderer',
-      'components',
-      'keyboard',
-      'VirtualKeyboard.tsx',
-    );
 
     expect(keyButton).toContain('onDoubleClick={handleDoubleClick}');
-    expect(keyButton).toContain('onEdit?.();');
     expect(keyButton).not.toContain('clickTimerRef');
     expect(keyButton).not.toContain('clearPendingClick');
-    expect(virtualKeyboard).toContain("type: 'OPEN_EDIT_KEY_MODAL'");
-    expect(virtualKeyboard).toContain('onEdit={() => handleEditKey');
   });
 
   it('keeps quick select aligned and places file/folder actions above the label row', () => {

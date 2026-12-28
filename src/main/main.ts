@@ -9,7 +9,7 @@ import { prewarmWindowsElevationCheck } from './launcher/winElevation';
 import log from './logger';
 import { IS_MAC } from './platform';
 import { createTray, destroyTray } from './tray';
-import { createMainWindow, getMainWindow, setLockWindowCenter, showMainWindow } from './window';
+import { createMainWindow, getMainWindow, showMainWindow } from './window';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 if (require('electron-squirrel-startup')) {
@@ -62,19 +62,16 @@ function initializeApp(): void {
 
       const settings = loadSettings();
 
-      await configureAutoLaunch(settings.launchOnStartup);
-
       registerIpcHandlers();
+      // Consume and migrate this snapshot before yielding to asynchronous OS
+      // work. The hidden renderer can load while login settings are checked.
+      createMainWindow(settings);
+
+      await configureAutoLaunch(settings.launchOnStartup);
 
       registerGlobalHotkey(settings.hotkey);
 
       createTray(settings.language);
-
-      createMainWindow();
-
-      if (settings.lockWindowCenter) {
-        setLockWindowCenter(true);
-      }
 
       if (!settings.startInTray) {
         showMainWindow();

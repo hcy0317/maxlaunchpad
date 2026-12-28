@@ -18,6 +18,11 @@ export interface KeyMoveLocation {
   keyId: string;
 }
 
+export interface ConfigSnapshot {
+  settings: AppSettings;
+  profile: KeyboardProfile;
+}
+
 export interface AppState {
   // Persisted config (loaded from files)
   settings: AppSettings | null;
@@ -30,7 +35,10 @@ export interface AppState {
     isDragDropMode: boolean; // Runtime only, resets on restart
     isMenuRevealKeyPressed: boolean; // Configured menu reveal key is pressed
     isConfigDirty: boolean;
+    configSaveFailed: boolean;
     configRevision: number;
+    // The last unsaved edit to each file; a new revision never reuses an older number.
+    pendingConfig: { settings?: number; profile?: number };
     isLoading: boolean;
     error: string | null;
     modal: ModalState; // Discriminated union for modal state
@@ -42,7 +50,9 @@ export interface AppState {
 
 export type Action =
   // Config actions
-  | { type: 'SET_CONFIG'; settings: AppSettings; profile: KeyboardProfile }
+  | ({ type: 'SET_CONFIG' } & ConfigSnapshot)
+  | ({ type: 'PROFILE_OPENED'; source: ConfigSnapshot; conflictError: string } & ConfigSnapshot)
+  | ({ type: 'PROFILE_SAVED_AS'; filePath: string } & ConfigSnapshot)
   | { type: 'UPDATE_SETTINGS'; settings: Partial<AppSettings> }
   | { type: 'UPDATE_KEY'; key: KeyConfig }
   | { type: 'MOVE_KEY'; source: KeyMoveLocation; target: KeyMoveLocation }
@@ -54,7 +64,9 @@ export type Action =
   | { type: 'SET_SEARCH_QUERY'; query: string }
   | { type: 'SET_DRAG_DROP_MODE'; enabled: boolean }
   | { type: 'SET_MENU_REVEAL_KEY_PRESSED'; pressed: boolean }
-  | { type: 'SET_CONFIG_DIRTY'; dirty: boolean; revision?: number }
+  | { type: 'SET_CONFIG_DIRTY'; dirty: true; file?: 'settings' | 'profile' }
+  | { type: 'SET_CONFIG_DIRTY'; dirty: false; revision?: number }
+  | { type: 'CONFIG_SAVE_FAILED'; revision: number }
   | { type: 'SET_ERROR'; error: string | null }
   | { type: 'OPEN_EDIT_KEY_MODAL'; key: KeyConfig }
   | { type: 'OPEN_EDIT_TAB_MODAL'; tabId: string }
@@ -76,7 +88,9 @@ export const initialState: AppState = {
     isDragDropMode: false,
     isMenuRevealKeyPressed: false,
     isConfigDirty: false,
+    configSaveFailed: false,
     configRevision: 0,
+    pendingConfig: {},
     isLoading: true,
     error: null,
     modal: { type: 'none' },
@@ -86,38 +100,103 @@ export const initialState: AppState = {
 
 // ============ Reducer ============
 
-function markConfigDirty(ui: AppState['ui']): AppState['ui'] {
+function markConfigDirty(
+  ui: AppState['ui'],
+  file: 'settings' | 'profile' | 'both',
+): AppState['ui'] {
+  const revision = ui.configRevision + 1;
   return {
     ...ui,
     isConfigDirty: true,
-    configRevision: ui.configRevision + 1,
+    configSaveFailed: false,
+    configRevision: revision,
+    pendingConfig:
+      file === 'both'
+        ? { settings: revision, profile: revision }
+        : { ...ui.pendingConfig, [file]: revision },
   };
+}
+
+function clearPendingConfig(ui: AppState['ui']): AppState['ui'] {
+  return { ...ui, isConfigDirty: false, configSaveFailed: false, pendingConfig: {} };
+}
+
+function matchesFields<T extends object>(value: T, fields: Partial<T>): boolean {
+  return (Object.keys(fields) as Array<keyof T>).every((key) => value[key] === fields[key]);
+}
+
+function retryFailedSave(state: AppState, file: 'settings' | 'profile'): AppState {
+  if (!state.ui.configSaveFailed || !state.ui.pendingConfig[file]) return state;
+  // Rearm the debounce for the same revision. Already confirmed files stay confirmed.
+  return { ...state, ui: { ...state.ui, configSaveFailed: false } };
 }
 
 export function reducer(state: AppState, action: Action): AppState {
   switch (action.type) {
     case 'SET_CONFIG':
+    case 'PROFILE_OPENED': {
+      // An IPC event can queue an update before React commits the snapshot read
+      // by the menu. Never redirect an unsaved source edit to the selected file.
+      let settings = action.settings;
+      let ui = clearPendingConfig(state.ui);
+      if (action.type === 'PROFILE_OPENED') {
+        if (state.profile !== action.source.profile) {
+          return {
+            ...state,
+            ui: { ...markConfigDirty(state.ui, 'settings'), error: action.conflictError },
+          };
+        }
+        if (state.settings && state.settings !== action.source.settings) {
+          settings = { ...state.settings, activeProfilePath: action.settings.activeProfilePath };
+          ui = markConfigDirty(ui, 'settings');
+        }
+      }
       return {
         ...state,
-        settings: action.settings,
+        settings,
         profile: action.profile,
         ui: {
-          ...state.ui,
-          isDragDropMode: action.settings.lockWindowCenter ? false : state.ui.isDragDropMode,
+          ...ui,
+          isDragDropMode: settings.lockWindowCenter ? false : state.ui.isDragDropMode,
           isLoading: false,
-          isConfigDirty: false,
-          configRevision: 0,
         },
       };
+    }
+
+    case 'PROFILE_SAVED_AS': {
+      if (
+        !state.settings ||
+        state.settings.activeProfilePath !== action.settings.activeProfilePath
+      ) {
+        return state;
+      }
+      // Save As copied a snapshot. Keep any edits made during the destination IPC
+      // and give them a new revision so a late acknowledgement cannot clear them.
+      const changedSettings = state.settings !== action.settings;
+      const changedProfile = state.profile !== action.profile;
+      let ui = clearPendingConfig(state.ui);
+      if (changedSettings || changedProfile) {
+        const file = changedSettings ? (changedProfile ? 'both' : 'settings') : 'profile';
+        ui = markConfigDirty(ui, file);
+      }
+      return {
+        ...state,
+        settings: { ...state.settings, activeProfilePath: action.filePath },
+        ui,
+      };
+    }
 
     case 'UPDATE_SETTINGS': {
-      const nextSettings = state.settings ? { ...state.settings, ...action.settings } : null;
+      if (!state.settings) return state;
+      if (matchesFields(state.settings, action.settings)) return retryFailedSave(state, 'settings');
+      const nextSettings = { ...state.settings, ...action.settings };
       const lockCenterEnabled = action.settings.lockWindowCenter === true;
+      const pathChanged = nextSettings.activeProfilePath !== state.settings.activeProfilePath;
       return {
         ...state,
         settings: nextSettings,
         ui: {
-          ...markConfigDirty(state.ui),
+          ...markConfigDirty(state.ui, pathChanged ? 'both' : 'settings'),
           isDragDropMode: lockCenterEnabled ? false : state.ui.isDragDropMode,
         },
       };
@@ -129,6 +208,13 @@ export function reducer(state: AppState, action: Action): AppState {
       const idx = keys.findIndex(
         (keyConfig) => keyConfig.tabId === action.key.tabId && keyConfig.id === action.key.id,
       );
+      if (
+        idx >= 0 &&
+        matchesFields(keys[idx], action.key) &&
+        matchesFields(action.key, keys[idx])
+      ) {
+        return retryFailedSave(state, 'profile');
+      }
       const newKeys =
         idx >= 0
           ? [...keys.slice(0, idx), action.key, ...keys.slice(idx + 1)]
@@ -136,7 +222,7 @@ export function reducer(state: AppState, action: Action): AppState {
       return {
         ...state,
         profile: { ...state.profile, keys: newKeys },
-        ui: markConfigDirty(state.ui),
+        ui: markConfigDirty(state.ui, 'profile'),
       };
     }
 
@@ -169,7 +255,7 @@ export function reducer(state: AppState, action: Action): AppState {
       return {
         ...state,
         profile: { ...state.profile, keys },
-        ui: markConfigDirty(state.ui),
+        ui: markConfigDirty(state.ui, 'profile'),
       };
     }
 
@@ -178,10 +264,11 @@ export function reducer(state: AppState, action: Action): AppState {
       const keys = state.profile.keys.filter(
         (keyConfig) => !(keyConfig.tabId === action.tabId && keyConfig.id === action.keyId),
       );
+      if (keys.length === state.profile.keys.length) return state;
       return {
         ...state,
         profile: { ...state.profile, keys },
-        ui: markConfigDirty(state.ui),
+        ui: markConfigDirty(state.ui, 'profile'),
       };
     }
 
@@ -214,26 +301,31 @@ export function reducer(state: AppState, action: Action): AppState {
       return {
         ...state,
         profile: { ...state.profile, tabs, keys },
-        ui: { ...markConfigDirty(state.ui), activeTabId },
+        ui: { ...markConfigDirty(state.ui, 'profile'), activeTabId },
       };
     }
 
     case 'UPDATE_TAB': {
       if (!state.profile) return state;
+      const target = state.profile.tabs.find((tab) => tab.id === action.tabId);
+      if (!target) return state;
+      if (target.label === action.label) return retryFailedSave(state, 'profile');
       const tabs = state.profile.tabs.map((tab) =>
         tab.id === action.tabId ? { ...tab, label: action.label } : tab,
       );
       return {
         ...state,
         profile: { ...state.profile, tabs },
-        ui: markConfigDirty(state.ui),
+        ui: markConfigDirty(state.ui, 'profile'),
       };
     }
 
     case 'SET_ACTIVE_TAB':
+      if (state.ui.activeTabId === action.tabId) return state;
       return { ...state, ui: { ...state.ui, activeTabId: action.tabId } };
 
     case 'SET_SEARCH_QUERY':
+      if (state.ui.searchQuery === action.query) return state;
       return { ...state, ui: { ...state.ui, searchQuery: action.query } };
 
     case 'SET_DRAG_DROP_MODE': {
@@ -245,31 +337,29 @@ export function reducer(state: AppState, action: Action): AppState {
           shouldUnlockCenter && state.settings
             ? { ...state.settings, lockWindowCenter: false }
             : state.settings,
-        ui: shouldUnlockCenter ? markConfigDirty(nextUi) : nextUi,
+        ui: shouldUnlockCenter ? markConfigDirty(nextUi, 'settings') : nextUi,
       };
     }
 
     case 'SET_MENU_REVEAL_KEY_PRESSED':
+      if (state.ui.isMenuRevealKeyPressed === action.pressed) return state;
       return { ...state, ui: { ...state.ui, isMenuRevealKeyPressed: action.pressed } };
 
+    case 'CONFIG_SAVE_FAILED':
+      if (!state.ui.isConfigDirty || action.revision !== state.ui.configRevision) return state;
+      return { ...state, ui: { ...state.ui, configSaveFailed: true } };
+
     case 'SET_CONFIG_DIRTY':
+      if (action.dirty === true) {
+        return { ...state, ui: markConfigDirty(state.ui, action.file ?? 'both') };
+      }
       if (
-        !action.dirty &&
-        action.revision !== undefined &&
-        action.revision !== state.ui.configRevision
+        !state.ui.isConfigDirty ||
+        (action.revision !== undefined && action.revision !== state.ui.configRevision)
       ) {
         return state;
       }
-      return {
-        ...state,
-        ui: {
-          ...state.ui,
-          isConfigDirty: action.dirty,
-          configRevision: action.dirty
-            ? state.ui.configRevision + 1
-            : state.ui.configRevision,
-        },
-      };
+      return { ...state, ui: clearPendingConfig(state.ui) };
 
     case 'SET_ERROR':
       return { ...state, ui: { ...state.ui, error: action.error } };
@@ -305,6 +395,7 @@ export function reducer(state: AppState, action: Action): AppState {
       };
 
     case 'CLOSE_MODAL':
+      if (state.ui.modal.type === 'none') return state;
       return {
         ...state,
         ui: { ...state.ui, modal: { type: 'none' } },

@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { useEffect, useEffectEvent } from 'react';
 
 import {
   DEFAULT_MENU_REVEAL_KEY,
@@ -7,6 +7,7 @@ import {
   NUM_KEYS,
 } from '../../shared/constants';
 import type { MenuRevealKey } from '../../shared/types';
+import { selectKeyConfig } from '../state/selectors';
 import { useAppState, useDispatch } from '../state/store';
 import { useLaunchProgram } from './useLaunchProgram';
 
@@ -26,132 +27,92 @@ export function useKeyboardNav() {
   const dispatch = useDispatch();
   const launchProgram = useLaunchProgram({ hideWindowOnSuccess: true });
 
-  // Check if menu is hidden (needs the configured reveal key to show)
-  // Note: settings may be null during loading, but this hook runs after loading completes
   const isMenuHidden = state.settings?.hideElements.menu === true;
   const menuRevealKey = state.settings?.menuRevealKey ?? DEFAULT_MENU_REVEAL_KEY;
 
-  const navigateTab = useCallback(
-    (delta: 1 | -1) => {
-      const currentIndex = NUM_KEYS.indexOf(state.ui.activeTabId as (typeof NUM_KEYS)[number]);
-      const newIndex = currentIndex + delta;
-      if (newIndex < 0 || newIndex >= NUM_KEYS.length) {
-        return;
-      }
+  function navigateTab(delta: 1 | -1) {
+    const currentIndex = NUM_KEYS.indexOf(state.ui.activeTabId as (typeof NUM_KEYS)[number]);
+    const newIndex = currentIndex + delta;
+    if (newIndex >= 0 && newIndex < NUM_KEYS.length) {
       dispatch({ type: 'SET_ACTIVE_TAB', tabId: NUM_KEYS[newIndex] });
-    },
-    [state.ui.activeTabId, dispatch],
-  );
+    }
+  }
 
-  useEffect(() => {
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
-        return;
-      }
-
-      const key = e.key;
-
-      if (NUM_KEYS.includes(key as (typeof NUM_KEYS)[number])) {
-        dispatch({ type: 'SET_ACTIVE_TAB', tabId: key });
-        return;
-      }
-
-      if (key === 'ArrowLeft' || key === 'ArrowRight') {
-        e.preventDefault();
-        navigateTab(key === 'ArrowRight' ? 1 : -1);
-        return;
-      }
-
-      if (key === 'Escape') {
-        if (state.ui.modal.type !== 'none') {
-          dispatch({ type: 'CLOSE_MODAL' });
-        } else {
-          void window.electronAPI.hideWindow();
-        }
-        return;
-      }
-
-      if ((e.ctrlKey || e.metaKey) && key.toLowerCase() === 'f') {
-        e.preventDefault();
-        document.getElementById('search-input')?.focus();
-        return;
-      }
-
-      if (FUNCTION_KEYS.includes(key as (typeof FUNCTION_KEYS)[number])) {
-        e.preventDefault();
-        const keyConfig = state.profile?.keys.find((k) => k.tabId === 'F' && k.id === key);
-        if (keyConfig) {
-          void launchProgram(keyConfig);
-        }
-        return;
-      }
-
-      const upperKey = key.toUpperCase();
-      if (LETTER_KEYS.includes(upperKey as (typeof LETTER_KEYS)[number])) {
-        const keyConfig = state.profile?.keys.find(
-          (k) => k.tabId === state.ui.activeTabId && k.id === upperKey,
-        );
-        if (keyConfig) {
-          void launchProgram(keyConfig);
-        }
-      }
+  // Read the latest committed bindings and UI without resubscribing on every state change.
+  const handleKey = useEffectEvent((e: KeyboardEvent) => {
+    if (isMenuHidden && getMenuRevealKeyFromKeyboardEvent(e) === menuRevealKey) {
+      dispatch({ type: 'SET_MENU_REVEAL_KEY_PRESSED', pressed: e.type === 'keydown' });
+    }
+    if (
+      e.type === 'keyup' ||
+      e.target instanceof HTMLInputElement ||
+      e.target instanceof HTMLTextAreaElement
+    ) {
+      return;
     }
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [state, dispatch, navigateTab, launchProgram]);
+    const key = e.key;
+    if (NUM_KEYS.includes(key as (typeof NUM_KEYS)[number])) {
+      dispatch({ type: 'SET_ACTIVE_TAB', tabId: key });
+      return;
+    }
 
-  useEffect(() => {
-    function handleWheel(e: WheelEvent) {
-      const keyboardZone = document.querySelector('.keyboard-zone');
-      if (!keyboardZone || !keyboardZone.contains(e.target as Node)) {
-        return;
-      }
-
-      if (state.ui.modal.type !== 'none') {
-        return;
-      }
-
+    if (key === 'ArrowLeft' || key === 'ArrowRight') {
       e.preventDefault();
-      navigateTab(e.deltaY > 0 ? 1 : -1);
+      navigateTab(key === 'ArrowRight' ? 1 : -1);
+      return;
     }
 
-    window.addEventListener('wheel', handleWheel, { passive: false });
-    return () => window.removeEventListener('wheel', handleWheel);
-  }, [state.ui.modal.type, navigateTab]);
-
-  // Configured modifier key handling for showing hidden menu
-  useEffect(() => {
-    if (!isMenuHidden) {
-      if (state.ui.isMenuRevealKeyPressed) {
-        dispatch({ type: 'SET_MENU_REVEAL_KEY_PRESSED', pressed: false });
+    if (key === 'Escape') {
+      if (state.ui.modal.type !== 'none') {
+        dispatch({ type: 'CLOSE_MODAL' });
+      } else {
+        void window.electronAPI.hideWindow();
       }
       return;
     }
 
-    const matchesMenuRevealKey = (event: KeyboardEvent) =>
-      getMenuRevealKeyFromKeyboardEvent(event) === menuRevealKey;
-
-    function handleKeyDown(e: KeyboardEvent) {
-      if (matchesMenuRevealKey(e)) {
-        dispatch({ type: 'SET_MENU_REVEAL_KEY_PRESSED', pressed: true });
-      }
+    if ((e.ctrlKey || e.metaKey) && key.toLowerCase() === 'f') {
+      e.preventDefault();
+      document.getElementById('search-input')?.focus();
+      return;
     }
 
-    function handleKeyUp(e: KeyboardEvent) {
-      if (matchesMenuRevealKey(e)) {
-        dispatch({ type: 'SET_MENU_REVEAL_KEY_PRESSED', pressed: false });
-      }
+    const isFunctionKey = FUNCTION_KEYS.includes(key as (typeof FUNCTION_KEYS)[number]);
+    const keyId = isFunctionKey ? key : key.toUpperCase();
+    if (isFunctionKey) {
+      e.preventDefault();
+    } else if (!LETTER_KEYS.includes(keyId as (typeof LETTER_KEYS)[number])) {
+      return;
     }
+    const tabId = isFunctionKey ? 'F' : state.ui.activeTabId;
+    const keyConfig = selectKeyConfig(state.profile?.keys, tabId, keyId);
+    if (keyConfig) void launchProgram(keyConfig);
+  });
 
-    window.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('keyup', handleKeyUp);
+  const handleWheel = useEffectEvent((e: WheelEvent) => {
+    if (state.ui.modal.type !== 'none') return;
+    if (!(e.target instanceof Element) || !e.target.closest('.keyboard-zone')) return;
+    e.preventDefault();
+    navigateTab(e.deltaY > 0 ? 1 : -1);
+  });
 
+  useEffect(() => {
+    window.addEventListener('keydown', handleKey);
+    window.addEventListener('keyup', handleKey);
+    window.addEventListener('wheel', handleWheel, { passive: false });
     return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('keydown', handleKey);
+      window.removeEventListener('keyup', handleKey);
+      window.removeEventListener('wheel', handleWheel);
     };
-  }, [isMenuHidden, menuRevealKey, state.ui.isMenuRevealKeyPressed, dispatch]);
+  }, []);
+
+  useEffect(() => {
+    if (!isMenuHidden && state.ui.isMenuRevealKeyPressed) {
+      dispatch({ type: 'SET_MENU_REVEAL_KEY_PRESSED', pressed: false });
+    }
+  }, [isMenuHidden, state.ui.isMenuRevealKeyPressed, dispatch]);
 }
 
 function getMenuRevealKeyFromKeyboardEvent(event: KeyboardEvent): MenuRevealKey | null {

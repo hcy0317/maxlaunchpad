@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { KeyConfig } from '../../shared/types';
@@ -12,30 +12,29 @@ interface ContextMenuState {
   items: ContextMenuItem[];
 }
 
+type MenuTrigger = Pick<MouseEvent, 'clientX' | 'clientY' | 'preventDefault' | 'stopPropagation'>;
+
+const closedMenu: ContextMenuState = { isOpen: false, position: { x: 0, y: 0 }, items: [] };
+
 export function useContextMenu() {
   const { t } = useTranslation();
-  const state = useAppState();
+  const clipboardKey = useAppState().ui.clipboardKey;
   const dispatch = useDispatch();
 
-  const [menuState, setMenuState] = useState<ContextMenuState>({
-    isOpen: false,
-    position: { x: 0, y: 0 },
-    items: [],
-  });
+  const [menuState, setMenuState] = useState(closedMenu);
 
   const closeMenu = useCallback(() => {
-    setMenuState((prev) => ({ ...prev, isOpen: false }));
+    setMenuState(closedMenu);
   }, []);
 
   useCloseOnWindowHide(closeMenu);
 
   const openKeyContextMenu = useCallback(
-    (e: React.MouseEvent, tabId: string, keyId: string, keyConfig: KeyConfig | undefined) => {
+    (e: MenuTrigger, tabId: string, keyId: string, keyConfig: KeyConfig | undefined) => {
       e.preventDefault();
       e.stopPropagation();
 
       const hasConfig = !!keyConfig?.filePath;
-      const hasClipboard = !!state.ui.clipboardKey;
 
       const items: ContextMenuItem[] = [
         {
@@ -73,16 +72,16 @@ export function useContextMenu() {
         {
           label: t('contextMenu.paste'),
           onClick: () => {
-            if (state.ui.clipboardKey) {
+            if (clipboardKey) {
               const pastedKey: KeyConfig = {
-                ...state.ui.clipboardKey,
+                ...clipboardKey,
                 tabId,
                 id: keyId,
               };
               dispatch({ type: 'UPDATE_KEY', key: pastedKey });
             }
           },
-          disabled: !hasClipboard,
+          disabled: !clipboardKey,
         },
         { label: '', onClick: () => {}, separator: true },
         {
@@ -110,11 +109,11 @@ export function useContextMenu() {
         items,
       });
     },
-    [state.ui.clipboardKey, dispatch, t],
+    [clipboardKey, dispatch, t],
   );
 
   const openTabContextMenu = useCallback(
-    (e: React.MouseEvent, tabId: string) => {
+    (e: MenuTrigger, tabId: string) => {
       e.preventDefault();
       e.stopPropagation();
 

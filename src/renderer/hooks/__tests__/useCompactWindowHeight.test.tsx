@@ -140,6 +140,68 @@ describe('useCompactWindowHeight', () => {
     );
   });
 
+  it('finishes geometry reads before publishing heights and skips unchanged CSS writes', () => {
+    const style = document.documentElement.style;
+    const write = jest.spyOn(style, 'setProperty');
+    const row = document.querySelector('[data-layout-row="row3"]')!;
+    try {
+      render(<TestComponent />);
+      const lastRead = jest.mocked(row.getBoundingClientRect).mock.invocationCallOrder[0];
+      expect(lastRead).toBeLessThan(write.mock.invocationCallOrder[0]);
+      expect(write).toHaveBeenCalledTimes(2);
+      act(() => window.dispatchEvent(new Event('resize')));
+      expect(write).toHaveBeenCalledTimes(2);
+
+      setRectHeight(row, 110);
+      act(() => window.dispatchEvent(new Event('resize')));
+      expect(write).toHaveBeenCalledTimes(3);
+      expect(readRootPx('--keyboard-letter-row-height')).toBe(90);
+    } finally {
+      write.mockRestore();
+    }
+  });
+
+  it('coalesces observed size changes into one frame and cancels the outstanding frame', () => {
+    const previousObserver = globalThis.ResizeObserver;
+    let notify!: () => void;
+    const observe = jest.fn();
+    const disconnect = jest.fn();
+    globalThis.ResizeObserver = jest.fn().mockImplementation((callback) => {
+      notify = callback;
+      return { observe, disconnect };
+    });
+    const frames: FrameRequestCallback[] = [];
+    requestAnimationFrameSpy.mockImplementation((callback) => frames.push(callback));
+    try {
+      const { unmount } = render(<TestComponent />);
+      expect(observe).toHaveBeenCalledWith(document.querySelector('.keyboard-zone'));
+      expect(observe).toHaveBeenCalledWith(document.querySelector('.letter-keys-row'));
+      notify();
+      notify();
+      expect(frames).toHaveLength(1);
+      frames[0](0);
+      expect(readRootPx('--keyboard-f-row-height')).toBe(100);
+      window.dispatchEvent(new Event('resize'));
+      expect(frames).toHaveLength(1);
+      setRectHeight(document.querySelector('[data-layout-row="rowF"]'), 120);
+      const width = jest.replaceProperty(window, 'innerWidth', window.innerWidth + 100);
+      window.dispatchEvent(new Event('resize'));
+      expect(frames).toHaveLength(2);
+      width.restore();
+      notify();
+      notify();
+      expect(frames).toHaveLength(2);
+      frames[1](16);
+      expect(readRootPx('--keyboard-f-row-height')).toBe(120);
+      notify();
+      unmount();
+      expect(cancelAnimationFrameSpy).toHaveBeenCalledWith(3);
+      expect(disconnect).toHaveBeenCalledTimes(1);
+    } finally {
+      globalThis.ResizeObserver = previousObserver;
+    }
+  });
+
   it('uses key height when a compact row is smaller than its buttons', () => {
     document.body.innerHTML = `
       <div class="keyboard-zone">

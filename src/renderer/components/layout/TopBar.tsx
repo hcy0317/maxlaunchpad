@@ -1,33 +1,59 @@
 import type { ReactElement } from 'react';
-import { useCallback, useRef, useState } from 'react';
+import { memo, useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { APP_NAME, DOCUMENTATION_URL } from '../../../shared/constants';
-import type { HideElements, KeyboardProfile } from '../../../shared/types';
+import type { AppSettings, HideElements } from '../../../shared/types';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { useCloseOnWindowHide } from '../../hooks/useCloseOnWindowHide';
+import type { FlushCurrentConfig } from '../../hooks/useConfigSync';
+import { type FileCommand, useFileCommands } from '../../hooks/useFileCommands';
 import { IS_MAC, IS_WINDOWS } from '../../platform';
 import { useAppState, useDispatch } from '../../state/store';
 import { SearchBox } from './SearchBox';
 
 type MenuId = 'file' | 'view' | 'tools' | 'settings' | 'help' | null;
 
-export function TopBar(): ReactElement {
-  const { t } = useTranslation();
+interface TopBarProps {
+  flushCurrentConfig: FlushCurrentConfig;
+}
+
+export function TopBar({ flushCurrentConfig }: TopBarProps): ReactElement {
   const state = useAppState();
+  return (
+    <MenuBar
+      settings={state.settings!}
+      isDragDropMode={state.ui.isDragDropMode}
+      isMenuRevealKeyPressed={state.ui.isMenuRevealKeyPressed}
+      flushCurrentConfig={flushCurrentConfig}
+    />
+  );
+}
+
+interface MenuBarProps extends TopBarProps {
+  settings: AppSettings;
+  isDragDropMode: boolean;
+  isMenuRevealKeyPressed: boolean;
+}
+
+const MenuBar = memo(function MenuBar({
+  settings,
+  isDragDropMode,
+  isMenuRevealKeyPressed,
+  flushCurrentConfig,
+}: MenuBarProps) {
+  const { t } = useTranslation();
   const dispatch = useDispatch();
   const [openMenu, setOpenMenu] = useState<MenuId>(null);
   const [hideSubmenuOpen, setHideSubmenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const runFileCommand = useFileCommands(flushCurrentConfig);
 
-  // After loading, settings is guaranteed to be non-null
-  const settings = state.settings!;
   const hideElements = settings.hideElements;
 
   // Determine if menu items should be visible
   const isMenuHidden = hideElements.menu;
-  const shouldShowMenuItems =
-    !isMenuHidden || state.ui.isMenuRevealKeyPressed || openMenu !== null;
+  const shouldShowMenuItems = !isMenuHidden || isMenuRevealKeyPressed || openMenu !== null;
 
   const closeMenu = useCallback(() => {
     setOpenMenu(null);
@@ -46,121 +72,9 @@ export function TopBar(): ReactElement {
     }
   };
 
-  const flushCurrentConfig = async () => {
-    if (!state.settings || !state.profile) {
-      return;
-    }
-
-    const configRevision = state.ui.configRevision;
-    try {
-      await window.electronAPI.saveSettings(state.settings);
-      await window.electronAPI.saveProfile(state.profile, state.settings.activeProfilePath);
-      dispatch({ type: 'SET_CONFIG_DIRTY', dirty: false, revision: configRevision });
-    } catch (error) {
-      dispatch({ type: 'SET_ERROR', error: t('errors.failedToSaveConfiguration') });
-      throw error;
-    }
-  };
-
-  const handleNew = async () => {
+  const handleFileCommand = (command: FileCommand) => {
     closeMenu();
-    if (!state.settings) {
-      return;
-    }
-
-    try {
-      await flushCurrentConfig();
-
-      const result = await window.electronAPI.saveAsDialog();
-      if (result.canceled || !result.filePath) {
-        return;
-      }
-
-      const newProfile: KeyboardProfile = { tabs: [], keys: [] };
-      const newSettings = {
-        ...state.settings,
-        activeProfilePath: result.filePath,
-      };
-
-      await window.electronAPI.saveSettings(newSettings);
-      await window.electronAPI.saveProfile(newProfile, result.filePath);
-
-      const { profile } = await window.electronAPI.loadConfig();
-      dispatch({
-        type: 'SET_CONFIG',
-        settings: newSettings,
-        profile,
-      });
-    } catch {
-      dispatch({ type: 'SET_ERROR', error: t('errors.failedToCreateNewProfile') });
-    }
-  };
-
-  const handleOpen = async () => {
-    closeMenu();
-    if (!state.settings) {
-      return;
-    }
-
-    try {
-      await flushCurrentConfig();
-
-      const result = await window.electronAPI.openProfileDialog();
-      if (result.canceled || !result.filePath) {
-        return;
-      }
-
-      const newSettings = {
-        ...state.settings,
-        activeProfilePath: result.filePath,
-      };
-      await window.electronAPI.saveSettings(newSettings);
-
-      const { settings, profile } = await window.electronAPI.loadConfig();
-      dispatch({ type: 'SET_CONFIG', settings, profile });
-    } catch {
-      dispatch({ type: 'SET_ERROR', error: t('errors.failedToOpenProfile') });
-    }
-  };
-
-  const handleSaveAs = async () => {
-    closeMenu();
-    if (!state.settings || !state.profile) {
-      return;
-    }
-
-    try {
-      await flushCurrentConfig();
-
-      const result = await window.electronAPI.saveAsDialog();
-      if (result.canceled || !result.filePath) {
-        return;
-      }
-
-      await window.electronAPI.saveProfile(state.profile, result.filePath);
-
-      const newSettings = {
-        ...state.settings,
-        activeProfilePath: result.filePath,
-      };
-      await window.electronAPI.saveSettings(newSettings);
-
-      dispatch({
-        type: 'SET_CONFIG',
-        settings: newSettings,
-        profile: state.profile,
-      });
-    } catch {
-      dispatch({
-        type: 'SET_ERROR',
-        error: t('errors.failedToSaveProfileAs'),
-      });
-    }
-  };
-
-  const handleExit = () => {
-    closeMenu();
-    void window.electronAPI.exitApp();
+    void runFileCommand(command);
   };
 
   const handleMinimizeWindow = () => {
@@ -175,21 +89,15 @@ export function TopBar(): ReactElement {
 
   const handleToggleDragDrop = () => {
     closeMenu();
-    const enabled = !state.ui.isDragDropMode;
-    if (enabled && state.settings?.lockWindowCenter) {
-      void window.electronAPI.setLockWindowCenter(false);
-    }
+    const enabled = !isDragDropMode;
+    // The reducer and native window each enforce the two modes' mutual exclusion.
     dispatch({ type: 'SET_DRAG_DROP_MODE', enabled });
     void window.electronAPI.setDragDropMode(enabled);
   };
 
   const handleToggleLockCenter = () => {
     closeMenu();
-    const enabled = !state.settings?.lockWindowCenter;
-    if (enabled && state.ui.isDragDropMode) {
-      dispatch({ type: 'SET_DRAG_DROP_MODE', enabled: false });
-      void window.electronAPI.setDragDropMode(false);
-    }
+    const enabled = !settings.lockWindowCenter;
     dispatch({
       type: 'UPDATE_SETTINGS',
       settings: { lockWindowCenter: enabled },
@@ -223,8 +131,8 @@ export function TopBar(): ReactElement {
     closeMenu();
     // Open the config directory and the active profile in directory
     void window.electronAPI.openPath('myapp:configdir');
-    if (state.settings?.activeProfilePath) {
-      void window.electronAPI.openPath(state.settings.activeProfilePath, {
+    if (settings.activeProfilePath) {
+      void window.electronAPI.openPath(settings.activeProfilePath, {
         showInFolder: true,
       });
     }
@@ -285,17 +193,17 @@ export function TopBar(): ReactElement {
           {t('menu.file')}
           {openMenu === 'file' && (
             <div className="dropdown-menu">
-              <div className="dropdown-item" onClick={handleNew}>
+              <div className="dropdown-item" onClick={() => handleFileCommand('new')}>
                 {t('menu.new')}
               </div>
-              <div className="dropdown-item" onClick={handleOpen}>
+              <div className="dropdown-item" onClick={() => handleFileCommand('open')}>
                 {t('menu.open')}
               </div>
-              <div className="dropdown-item" onClick={handleSaveAs}>
+              <div className="dropdown-item" onClick={() => handleFileCommand('saveAs')}>
                 {t('menu.saveAs')}
               </div>
               <div className="context-menu-separator" />
-              <div className="dropdown-item" onClick={handleExit}>
+              <div className="dropdown-item" onClick={() => handleFileCommand('exit')}>
                 {t('menu.exit')}
               </div>
             </div>
@@ -316,7 +224,7 @@ export function TopBar(): ReactElement {
                 onClick={handleToggleDragDrop}
                 title={t('menu.dragDropModeTooltip')}
               >
-                <span className="menu-check">{state.ui.isDragDropMode ? '✓' : ''}</span>
+                <span className="menu-check">{isDragDropMode ? '✓' : ''}</span>
                 {t('menu.dragDropMode')}
               </div>
               <div
@@ -324,7 +232,7 @@ export function TopBar(): ReactElement {
                 onClick={handleToggleLockCenter}
                 title={t('menu.centerWindowTooltip')}
               >
-                <span className="menu-check">{state.settings?.lockWindowCenter ? '✓' : ''}</span>
+                <span className="menu-check">{settings.lockWindowCenter ? '✓' : ''}</span>
                 {t('menu.centerWindow')}
               </div>
               <div className="context-menu-separator" />
@@ -517,4 +425,4 @@ export function TopBar(): ReactElement {
       </div>
     </div>
   );
-}
+});
