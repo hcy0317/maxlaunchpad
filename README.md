@@ -1,176 +1,133 @@
+<div align="center">
+
+**English** | [简体中文](./README.zh-CN.md)
+
+<img src="./docs/assets/readme-banner.svg" alt="MaxLaunchpad Banner" width="100%" />
+
 # MaxLaunchpad
 
-**Launch apps with muscle memory, not mental effort.**
+**Launch Apps with Muscle Memory — Pure Flat Minimalist Visual Keyboard Launcher**
 
-A keyboard-driven application launcher that maps programs to visual keyboard keys. Summon it with a global hotkey, then
-launch any program with a single keystroke—like Vim for your desktop workflow.
+310 single-keystroke shortcuts · Dimensionless multi-monitor / multi-DPI ratio scaling · Instant summon latency · Windows automatic de-elevation helper · Bilingual **EN / 简体中文** UI · Portable YAML profiles
 
-![Screenshot](./docs/assets/screenshot.png)
+![Electron](https://img.shields.io/badge/Electron-Forge%20%C2%B7%20Webpack-47848F?style=flat-square&logo=electron&logoColor=white) ![React](https://img.shields.io/badge/React-TypeScript-61DAFB?style=flat-square&logo=react&logoColor=111827) ![Node](https://img.shields.io/badge/Node.js-%3E%3D22.20-339933?style=flat-square&logo=node.js&logoColor=white) ![Version](https://img.shields.io/badge/Version-1.1.8-8B5CF6?style=flat-square) ![Platforms](https://img.shields.io/badge/OS-Windows%20%C2%B7%20macOS%20%C2%B7%20Ubuntu-3B82F6?style=flat-square) ![License: MIT](https://img.shields.io/badge/License-MIT-10B981?style=flat-square)
 
-## Features
+[Enhancements](#key-enhancements-in-this-edition) · [Architecture](#architecture) · [Installation & Usage](#installation--usage) · [Development](#development) · [Documentation](#documentation)
 
-- **Single keystroke launch** — Press any letter key to launch instantly; no typing, no searching
-- **310 shortcuts** — 10 tabs × 30 keys + 10 global function keys (think: tmux sessions for apps)
-- **Drag & drop setup** — Drag executables onto keys from your file manager
-- **Cross-platform** — Windows, macOS, and Ubuntu with native look and feel
-- **Portable configs** — Human-readable YAML profiles you can version, sync, or share
-- **Global hotkey** — Summon from anywhere with <kbd>Alt</kbd> + <kbd>`</kbd> (configurable)
+</div>
 
-## Installation
+---
 
-Via Package Manager
+<div align="center">
+<img src="./docs/assets/screenshot.png" alt="MaxLaunchpad Interface Screenshot" width="88%" />
+</div>
 
-```shell
-# on Windows
-winget install AwesomeDog.MaxLaunchpad
-# on macOS
-brew install --cask AwesomeDog/tap/maxlaunchpad
+## Key Enhancements in This Edition
+
+Built upon [AwesomeDog/maxlaunchpad](https://github.com/AwesomeDog/maxlaunchpad) (MIT), this maintained fork (`v1.1.8`) delivers **21 deep engineering improvements** focused on visual clarity, multi-monitor stability, instant summon responsiveness, and Windows reliability:
+
+| Enhancement Area | What Was Re-Engineered |
+| :--- | :--- |
+| **Pure Flat Minimalist UI** | Rebuilt interface with full-width segmented tab bar, refined keyboard layout & editing flow, and clean cross-platform system font selection |
+| **Dimensionless Multi-DPI Scaling** | Replaced raw pixel persistence with `windowSizeRatio` & `contentScaleRatio`; immune to display topology changes, full-screen switches, and multi-DPI drift—persists strictly after manual drag |
+| **Instant Cold Summon & Priority Guard** | Eliminates redundant Chromium zoom resets when scale is unchanged; auto-restores Windows startup priority to `Normal` (`scripts/repair-windows-startup.ps1`); gates show diagnostics & 250ms memory sampling behind `MAXLAUNCHPAD_SHOW_DIAGNOSTICS=1` |
+| **Windows Automatic De-Elevation** | Bundled windowless C# (.NET Framework 4.x) helper (`scripts/win-deelevate-launcher/Program.cs`) using Explorer COM (`IShellWindows` → `IShellDispatch2.ShellExecute`) to launch standard user apps cleanly even when MaxLaunchpad runs elevated |
+| **Bilingual Localization & Tray** | Stabilized `en` / `zh-CN` UI and system tray localization with strict `zod` schema contracts across main, preload, and renderer |
+| **Decoupled Icon & Build Pipeline** | Reduced external binary dependencies for local icon generation and added batched Windows icon extraction (`src/main/iconService/winBatch.ts`) |
+
+---
+
+## Core Features
+
+- **Single-Keystroke Muscle Memory**: Summon globally via <kbd>Alt</kbd> + <kbd>`</kbd> (configurable), tap one letter key to launch immediately—no typing, no fuzzy search lag.
+- **310 Organized Slots**: 10 workspace tabs × 30 visual keys + 10 global function keys.
+- **Drag & Drop Binding**: Drag executables or shortcuts directly from File Explorer / Finder onto any key.
+- **Portable Human-Readable YAML**: Version, sync, or back up your entire app map as plain YAML.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  User["Global Hotkey / Tray"] --> Main["Electron Main Process<br/>src/main/"] 
+  subgraph MainModules["Main Services"]
+    Win["window.ts + windowPlacement.ts<br/>Dimensionless Multi-DPI Ratio"]
+    Cfg["configStore.ts<br/>YAML + Zod Schema Validation"]
+    Icon["iconService/<br/>Win Batch Extraction + Cache"]
+    Launch["launcher/<br/>winElevation + Explorer COM De-Elevate"]
+  end
+  Main --> MainModules
+  Main <-->|contextBridge IPC| Preload["src/preload/index.ts"]
+  Preload <--> Renderer["React + TypeScript Renderer<br/>src/renderer/ · Context+Reducer · i18n"]
 ```
 
-Or
+---
 
-Download the installer from [Releases](https://github.com/AwesomeDog/maxlaunchpad/releases).
+## Installation & Usage
 
-- **Windows** — Windows 10 or later. Works out of the box.
-- **macOS** — macOS 11 (Big Sur) or later (Apple Silicon).
-    - Run `xattr -cr /Applications/MaxLaunchpad.app` to remove quarantine.
-    - You may need to manually add the app
-      to [Login Items](https://support.apple.com/guide/mac-help/change-login-items-extensions-settings-mtusr003/mac) for
-      auto-start.
-- **Linux** — Ubuntu 24.04 or equivalent (Wayland).
-    - Global hotkey may
-      require [manual setup](https://help.ubuntu.com/stable/ubuntu-help/keyboard-shortcuts-set.html.en).
+### Build From Source (Recommended for This Edition)
 
-## User Guide
-
-For installation, usage instructions, full feature list and FAQ, see the online manual:
-
-- GitHub Pages: https://awesomedog.github.io/maxlaunchpad/
-- In-repo entry point: ./docs/index.md
-
-If you only want to use MaxLaunchpad, you can stop here. The rest of this README is primarily intended for developers
-and contributors.
-
-## Development (for contributors)
-
-### Prerequisites
-
-- Node.js 22+
-- npm 10+
-
-### Setup
+- **Prerequisites**: Node.js `>= 22.20.0`, npm `>= 10`.
 
 ```bash
-git clone https://github.com/AwesomeDog/maxlaunchpad.git
+git clone https://github.com/hcy0317/maxlaunchpad.git
 cd maxlaunchpad
 npm install
+
+# Start in development mode
+npm start
+
+# Build platform installers via Electron Forge
+npm run make:win    # Windows installer
+npm run make:mac    # macOS .app / .dmg
+npm run make:linux  # Linux .deb package
 ```
 
-### Scripts
+- **Windows Startup Priority Repair**: If Windows Task Manager or launcher chains lowered the startup priority, run `./scripts/repair-windows-startup.ps1`.
+- **Diagnostics Opt-In**: Set `MAXLAUNCHPAD_SHOW_DIAGNOSTICS=1` to enable summon timing & 250ms memory sampling diagnostics.
+
+---
+
+## Development
 
 ```bash
-# Development
-npm start # Run in dev mode with hot reload
-
-# Build
-npm run make:mac # Build macOS .app bundle
-npm run make:win # Build Windows installer
-npm run make:linux # Build Linux package
-
-# Quality
-npm run lint:fix # Auto-fix ESLint issues
-npm test # Run Jest test suite
-
-# Release
-npm version patch && git push && git push --tags # Bump version & trigger CI
+npm test            # Run Jest unit & renderer test suite (ts-jest + jsdom)
+npm run lint:fix    # Auto-fix ESLint issues
 ```
 
-### Project Structure
+<details>
+<summary><strong>Project Structure</strong></summary>
 
-```
-src/
-├── main/           # Electron main process
-│   ├── main.ts         # Entry point, lifecycle
-│   ├── window.ts       # BrowserWindow management
-│   ├── hotkey.ts       # Global hotkey registration
-│   ├── configStore.ts  # YAML config read/write
-│   ├── launcher.ts     # Program launching
-│   ├── iconService.ts  # Icon extraction & caching
-│   └── ...
-├── preload/        # Bridge API (contextBridge)
-├── renderer/       # React UI
-│   ├── state/          # Context + useReducer store
-│   ├── hooks/          # Custom hooks
-│   ├── components/     # UI components
-│   └── styles/         # CSS
-└── shared/         # Shared types & constants
+```text
+maxlaunchpad/
+├── src/
+│   ├── main/                 # Electron main process (windowPlacement, showDiagnostics, hotkey, tray, configStore, iconService, launcher)
+│   ├── preload/index.ts      # Safe contextBridge IPC layer
+│   ├── renderer/             # React + TypeScript UI (components, hooks, state, i18n/{en,zh-CN}.json, styles)
+│   └── shared/               # Zod schemas, IPC channel contracts, tray i18n, window behavior rules
+├── scripts/                  # Icon generator, Windows de-elevation C# helper builder, startup priority repair
+├── docs/                     # User guide, FAQ, examples, product spec, technical architecture & i18n docs
+├── forge.config.ts           # Electron Forge packaging, helper hooks & Fuses
+└── jest.config.js            # ts-jest + jsdom test configuration
 ```
 
-### Tech Stack
+</details>
 
-| Technology               | Usage                              |
-|--------------------------|------------------------------------|
-| Electron                 | Framework                          |
-| React                    | UI (functional components + hooks) |
-| TypeScript               | Language                           |
-| Context + useReducer     | State management                   |
-| js-yaml                  | Config parsing                     |
-| zod                      | Runtime validation                 |
-| Electron Forge + Webpack | Build                              |
-
-### Architecture
-
-**Three-layer design** — Classic Electron pattern with strict separation:
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                 Main Process (Node.js)                      │
-│  • App lifecycle & window management                        │
-│  • Global hotkey registration (OS-level)                    │
-│  • YAML config I/O & validation                             │
-│  • Program launching & icon extraction                      │
-└─────────────────────────────────────────────────────────────┘
-                              ↕ IPC (type-safe)
-┌─────────────────────────────────────────────────────────────┐
-│                 Preload (Security Bridge)                   │
-│  • Exposes window.electronAPI via contextBridge             │
-│  • Acts as typed contract between layers                    │
-└─────────────────────────────────────────────────────────────┘
-                              ↕
-┌─────────────────────────────────────────────────────────────┐
-│                 Renderer (React SPA)                        │
-│  • Virtual keyboard UI & modal dialogs                      │
-│  • Unified state via Context + useReducer                   │
-│  • Zero direct Node.js access (sandboxed)                   │
-└─────────────────────────────────────────────────────────────┘
-```
-
-### Configuration
-
-All user data lives in `~/.config/MaxLaunchpad/`:
-
-```
-~/.config/MaxLaunchpad/
-├── settings.yaml     # App settings
-├── keyboard.yaml     # Default keyboard profile
-├── caches/           # Icon cache
-├── logs/             # App logs
-├── styles/           # Custom CSS styles
-└── backups/          # Auto-backups
-```
-
-**Schema details:** See [Product Specification](./docs/product/product-specification.md) for YAML structure and
-validation rules.
+---
 
 ## Documentation
 
-- **[Product Specification](./docs/product/product-specification.md)** — Feature specs, configuration schema, UI/UX
-  behavior
-- **[Technical Architecture](./docs/tech/technical-architecture.md)** — Implementation details, state management, code
-  patterns
+- [User Guide](./docs/guide/index.md)
+- [Configuration Examples](./docs/examples/index.md)
+- [Frequently Asked Questions](./docs/faq/index.md)
+- [Product Specification](./docs/product/product-specification.md)
+- [Technical Architecture](./docs/tech/technical-architecture.md)
+- [Internationalization Guide](./docs/tech/i18n.md)
 
-## Credits
+---
 
-*MaxLaunchpad is a spiritual successor to the beloved but
-now-discontinued [MaxLauncher](https://maxlauncher.sourceforge.io/). The project expands its legacy from Windows to
-macOS and Ubuntu.*
+## Upstream Attribution & License
+
+- Upstream project: [AwesomeDog/maxlaunchpad](https://github.com/AwesomeDog/maxlaunchpad)
+- License: [MIT License](./LICENSE)
