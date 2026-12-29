@@ -141,27 +141,18 @@ export function OptionsModal(): ReactElement {
 
   return (
     <Modal title={t('modals.options.title')}>
-      <div className="modal-row">
-        <div className="modifier-keys">
-          <label>
-            <input
-              type="checkbox"
-              checked={launchOnStartup}
-              onChange={handleLaunchOnStartupChange}
-            />
-            {t('modals.options.launchOnStartup')}
-          </label>
-        </div>
+      <div className="modal-toggle-group">
+        <label className="modal-toggle-row">
+          <input type="checkbox" checked={launchOnStartup} onChange={handleLaunchOnStartupChange} />
+          <span>{t('modals.options.launchOnStartup')}</span>
+        </label>
+        <label className="modal-toggle-row">
+          <input type="checkbox" checked={startInTray} onChange={handleStartInTrayChange} />
+          <span>{t('modals.options.startInTray')}</span>
+        </label>
       </div>
 
-      <div className="modal-row">
-        <div className="modifier-keys">
-          <label>
-            <input type="checkbox" checked={startInTray} onChange={handleStartInTrayChange} />
-            {t('modals.options.startInTray')}
-          </label>
-        </div>
-      </div>
+      <div className="modal-divider" />
 
       <div className="modal-row">
         <label>{t('modals.options.theme')}:</label>
@@ -231,7 +222,7 @@ export function OptionsModal(): ReactElement {
       </div>
 
       <div className="modal-actions">
-        <button onClick={() => dispatch({ type: 'CLOSE_MODAL' })}>
+        <button className="btn-primary" onClick={() => dispatch({ type: 'CLOSE_MODAL' })}>
           {t('modals.common.close')}
         </button>
       </div>

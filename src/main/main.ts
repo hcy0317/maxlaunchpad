@@ -18,6 +18,11 @@ if (require('electron-squirrel-startup')) {
 
 function initializeApp(): void {
   configureProcessPriority();
+  if (process.platform === 'win32') {
+    // Keep hidden tray renderer/GPU out of Windows Efficiency Mode (EcoQoS) so hotkey show stays snappy.
+    app.commandLine.appendSwitch('disable-renderer-backgrounding');
+    app.commandLine.appendSwitch('disable-background-timer-throttling');
+  }
 
   if (!app.requestSingleInstanceLock()) {
     log.info('Another instance is running, quitting...');

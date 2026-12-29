@@ -1,5 +1,5 @@
 import type { ComponentProps, ReactElement, ReactNode } from 'react';
-import { memo, useCallback, useMemo } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef } from 'react';
 
 import { FUNCTION_KEYS, LETTER_KEYS_LAYOUT, NUM_KEYS } from '../../../shared/constants';
 import type { HideElements, KeyboardProfile, KeyConfig } from '../../../shared/types';
@@ -20,7 +20,7 @@ const LETTER_KEY_ROWS = [
 
 export function VirtualKeyboard(): ReactElement {
   const { profile, settings, ui } = useAppState();
-  const { menuState, closeMenu, openKeyContextMenu, openTabContextMenu } = useContextMenu();
+  const { menuState, openKeyContextMenu, openTabContextMenu, closeMenu } = useContextMenu();
   const launchProgram = useLaunchProgram({ hideWindowOnSuccess: true });
 
   return (
@@ -66,6 +66,8 @@ const KeyboardGrid = memo(function KeyboardGrid({
   children,
 }: KeyboardGridProps) {
   const dispatch = useDispatch();
+  const prevTabIdRef = useRef<string>(activeTabId);
+
   const matches = useMemo(
     () => selectMatchingKeys(profile.keys, searchQuery),
     [profile.keys, searchQuery],
@@ -94,6 +96,18 @@ const KeyboardGrid = memo(function KeyboardGrid({
     },
     [dispatch],
   );
+
+  // Clear any stale button focus on tab switch so no stray focus box flashes
+  useEffect(() => {
+    const prevTabId = prevTabIdRef.current;
+    prevTabIdRef.current = activeTabId;
+    if (prevTabId === activeTabId) return;
+
+    const activeEl = document.activeElement;
+    if (activeEl instanceof HTMLElement && activeEl.closest('.keyboard-zone')) {
+      activeEl.blur();
+    }
+  }, [activeTabId]);
 
   function renderKey(tabId: string, keyId: string) {
     const keyConfig = selectKeyConfig(profile.keys, tabId, keyId);

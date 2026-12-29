@@ -61,9 +61,9 @@ describe('configStore legacy custom styles', () => {
     expect(fs.existsSync(modernStylePath)).toBe(true);
     expect(listCustomStyles()).toEqual(expect.arrayContaining(['modern']));
     expect(modernStyle).toContain('--ml-surface');
-    expect(modernStyle).toContain('.tabbed-keyboard-panel::after');
-    expect(modernStyle).toContain('.key-btn-icon-slot');
-    expect(modernStyle).toContain('.num-key-label');
+    expect(modernStyle).toContain('--ml-font: var(--app-font-family);');
+    expect(modernStyle).toContain('--ui-canvas');
+    expect(modernStyle).toContain('--ui-tile-bg');
   });
 
   it('migrates a stale class customStyle setting back to default', async () => {

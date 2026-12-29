@@ -32,6 +32,7 @@ import {
   setDragDropMode,
   setLockWindowCenter,
   setWindowAutoHideSuspended,
+  setWindowThemeBackground,
 } from './window';
 
 function resolveSpecialPath(targetPath: string): string {
@@ -118,6 +119,10 @@ export function registerIpcHandlers(): void {
 
       if (oldSettings.lockWindowCenter !== validatedSettings.lockWindowCenter) {
         setLockWindowCenter(validatedSettings.lockWindowCenter);
+      }
+
+      if (oldSettings.theme !== validatedSettings.theme) {
+        setWindowThemeBackground(validatedSettings.theme);
       }
 
       return { success: true };

@@ -1,5 +1,5 @@
 import type { Display, Event as ElectronEvent } from 'electron';
-import { app, BrowserWindow, screen } from 'electron';
+import { app, BrowserWindow, nativeTheme, screen } from 'electron';
 
 import { APP_NAME } from '../shared/constants';
 import { IPC_CHANNELS } from '../shared/ipcChannels';
@@ -46,6 +46,12 @@ let displayTopologyRestoreTimer: ReturnType<typeof setTimeout> | null = null;
 const DISPLAY_LAYOUT_METRICS = new Set(['bounds', 'workArea', 'scaleFactor']);
 const PROGRAMMATIC_RESIZE_GUARD_MS = 1000;
 const DISPLAY_TOPOLOGY_SETTLE_MS = 500;
+
+function getWindowBackgroundColor(theme?: AppSettings['theme']): string {
+  const isDark =
+    theme === 'dark' || (theme !== 'light' && Boolean(nativeTheme?.shouldUseDarkColors));
+  return isDark ? '#12141a' : '#f6f7f9';
+}
 
 function getCursorDisplay(traceId?: string, phase = 'display'): Display {
   const point = measureShowCall(traceId, `${phase}.screen.getCursorScreenPoint`, () =>
@@ -219,6 +225,8 @@ export function createMainWindow(startupSettings?: AppSettings): BrowserWindow {
     frame: false,
     alwaysOnTop: true,
     show: false,
+    paintWhenInitiallyHidden: true,
+    backgroundColor: getWindowBackgroundColor(settings.theme),
     title: APP_NAME,
     webPreferences: {
       preload: MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY,
@@ -495,7 +503,10 @@ function presentMainWindow(current: BrowserWindow | null, traceId?: string): voi
 
   measureShowCall(traceId, 'window.show', () => win.show());
   markShowTrace(traceId, 'showReturned');
-  measureShowCall(traceId, 'window.focus', () => win.focus());
+  // On Windows, win.show() already activates and focuses the window; avoid a duplicate SetForegroundWindow.
+  if (typeof win.isFocused !== 'function' || !win.isFocused()) {
+    measureShowCall(traceId, 'window.focus', () => win.focus());
+  }
   markShowTrace(traceId, 'focusReturned');
 
   // Notify renderer that window is shown (for activeTabOnShow feature)
@@ -516,6 +527,13 @@ export function minimizeMainWindow(): void {
   const win = getMainWindow();
   if (win) {
     win.minimize();
+  }
+}
+
+export function setWindowThemeBackground(theme: AppSettings['theme']): void {
+  const win = getMainWindow();
+  if (win && typeof win.setBackgroundColor === 'function') {
+    win.setBackgroundColor(getWindowBackgroundColor(theme));
   }
 }
 

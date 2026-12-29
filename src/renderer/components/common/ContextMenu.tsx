@@ -19,7 +19,7 @@ interface ContextMenuProps {
 export function ContextMenu({ items, position, onClose }: ContextMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
 
-  const { floatingStyles, refs } = useFloating({
+  const { floatingStyles, placement, refs } = useFloating({
     placement: 'bottom-start',
     middleware: [
       offset(4),
@@ -66,27 +66,30 @@ export function ContextMenu({ items, position, onClose }: ContextMenuProps) {
         refs.setFloating(node);
       }}
       className="context-menu"
+      data-placement={placement}
       style={floatingStyles}
     >
-      {items.map((item, index) => {
-        if (item.separator) {
-          return <div key={index} className="context-menu-separator" />;
-        }
-        return (
-          <div
-            key={index}
-            className={`context-menu-item ${item.disabled ? 'disabled' : ''}`}
-            onClick={() => {
-              if (!item.disabled) {
-                item.onClick();
-                onClose();
-              }
-            }}
-          >
-            {item.label}
-          </div>
-        );
-      })}
+      <div className="context-menu-surface">
+        {items.map((item, index) => {
+          if (item.separator) {
+            return <div key={index} className="context-menu-separator" />;
+          }
+          return (
+            <div
+              key={index}
+              className={`context-menu-item ${item.disabled ? 'disabled' : ''}`}
+              onClick={() => {
+                if (!item.disabled) {
+                  item.onClick();
+                  onClose();
+                }
+              }}
+            >
+              {item.label}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

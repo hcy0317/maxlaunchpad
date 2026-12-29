@@ -112,7 +112,7 @@ export function EditKeyModal({ keyConfig }: EditKeyModalProps) {
         </div>
       </div>
 
-      <div className="context-menu-separator" style={{ margin: '16px 0' }} />
+      <div className="modal-divider" />
 
       <div className="modal-row modal-row-file-actions">
         <span className="modal-row-label-spacer" aria-hidden="true" />
@@ -139,7 +139,7 @@ export function EditKeyModal({ keyConfig }: EditKeyModalProps) {
 
       <div className="modal-row modal-row-path">
         <label>{t('modals.editKey.filePathRequired')}</label>
-        <div className="path-picker">
+        <div className="path-picker single-field">
           <input
             className="path-picker-input"
             type="text"
@@ -182,14 +182,14 @@ export function EditKeyModal({ keyConfig }: EditKeyModalProps) {
       {IS_WINDOWS && (
         <div className="modal-row">
           <label>{t('modals.editKey.runAsAdmin')}</label>
-          <input
-            type="checkbox"
-            checked={runAsAdmin}
-            onChange={(e) => setRunAsAdmin(e.target.checked)}
-          />
-          <span style={{ opacity: 0.5, fontSize: '12px', marginLeft: '8px' }}>
-            {t('modals.editKey.runAsAdminWarning')}
-          </span>
+          <label className="modal-inline-toggle">
+            <input
+              type="checkbox"
+              checked={runAsAdmin}
+              onChange={(e) => setRunAsAdmin(e.target.checked)}
+            />
+            <span className="modal-inline-hint">{t('modals.editKey.runAsAdminWarning')}</span>
+          </label>
         </div>
       )}
 
@@ -223,7 +223,11 @@ export function EditKeyModal({ keyConfig }: EditKeyModalProps) {
       </div>
 
       <div className="modal-actions">
-        <button onClick={handleSave} disabled={!label.trim() || !filePath.trim()}>
+        <button
+          className="btn-primary"
+          onClick={handleSave}
+          disabled={!label.trim() || !filePath.trim()}
+        >
           {t('modals.common.save')}
         </button>
         <button onClick={() => dispatch({ type: 'CLOSE_MODAL' })}>
