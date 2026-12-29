@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="340" viewBox="0 0 1200 340" role="img" aria-label="MaxLaunchpad">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#090B14"/>
+      <stop offset="55%" stop-color="#13172B"/>
+      <stop offset="100%" stop-color="#090B14"/>
+    </linearGradient>
+    <linearGradient id="gradAccent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#A855F7"/>
+      <stop offset="50%" stop-color="#22D3EE"/>
+      <stop offset="100%" stop-color="#3B82F6"/>
+    </linearGradient>
+    <radialGradient id="glowLeft" cx="18%" cy="32%" r="48%">
+      <stop offset="0%" stop-color="#A855F7" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#A855F7" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowRight" cx="84%" cy="52%" r="44%">
+      <stop offset="0%" stop-color="#3B82F6" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#3B82F6" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="gridPat" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="rgba(148,163,184,0.08)" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <rect width="1200" height="340" rx="20" fill="url(#bgGrad)"/>
+  <rect width="1200" height="340" rx="20" fill="url(#gridPat)"/>
+  <rect width="1200" height="340" rx="20" fill="url(#glowLeft)"/>
+  <rect width="1200" height="340" rx="20" fill="url(#glowRight)"/>
+  <rect x="1" y="1" width="1198" height="338" rx="19" fill="none" stroke="rgba(148,163,184,0.18)" stroke-width="1.5"/>
+
+  <g transform="translate(64, 58)">
+    <rect width="446" height="28" rx="14" fill="rgba(56,189,248,0.12)" stroke="url(#gradAccent)" stroke-opacity="0.6" stroke-width="1"/>
+    <text x="16" y="18.5" fill="#A855F7" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif" font-size="12" font-weight="700" letter-spacing="1.2">ELECTRON · REACT · TYPESCRIPT · MULTI-DPI</text>
+  </g>
+
+  <text x="64" y="156" fill="#F8FAFC" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif" font-size="52" font-weight="800" letter-spacing="-0.5">MaxLaunchpad</text>
+  <rect x="64" y="176" width="120" height="4" rx="2" fill="url(#gradAccent)"/>
+  <text x="64" y="216" fill="#CBD5E1" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif" font-size="18.5" font-weight="400">Muscle-Memory Visual Keyboard App Launcher · Enhanced Edition</text>
+
+  
+    <g transform="translate(64, 256)">
+      <rect width="158" height="32" rx="16" fill="rgba(255,255,255,0.05)" stroke="url(#gradAccent)" stroke-opacity="0.45" stroke-width="1"/>
+      <circle cx="16" cy="16" r="4" fill="#A855F7"/>
+      <text x="30" y="21" fill="#E2E8F0" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif" font-size="12.5" font-weight="600">310 Single-Key Slots</text>
+    </g>
+    <g transform="translate(236, 256)">
+      <rect width="158" height="32" rx="16" fill="rgba(255,255,255,0.05)" stroke="url(#gradAccent)" stroke-opacity="0.45" stroke-width="1"/>
+      <circle cx="16" cy="16" r="4" fill="#3B82F6"/>
+      <text x="30" y="21" fill="#E2E8F0" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif" font-size="12.5" font-weight="600">Ratio DPI Scaling</text>
+    </g>
+    <g transform="translate(408, 256)">
+      <rect width="158" height="32" rx="16" fill="rgba(255,255,255,0.05)" stroke="url(#gradAccent)" stroke-opacity="0.45" stroke-width="1"/>
+      <circle cx="16" cy="16" r="4" fill="#A855F7"/>
+      <text x="30" y="21" fill="#E2E8F0" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif" font-size="12.5" font-weight="600">Win De-Elevation</text>
+    </g>
+    <g transform="translate(580, 256)">
+      <rect width="158" height="32" rx="16" fill="rgba(255,255,255,0.05)" stroke="url(#gradAccent)" stroke-opacity="0.45" stroke-width="1"/>
+      <circle cx="16" cy="16" r="4" fill="#3B82F6"/>
+      <text x="30" y="21" fill="#E2E8F0" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif" font-size="12.5" font-weight="600">YAML Portable</text>
+    </g>
+  
+    <g transform="translate(790, 56)">
+      <rect width="340" height="228" rx="20" fill="rgba(15,23,42,0.8)" stroke="url(#gradAccent)" stroke-opacity="0.5" stroke-width="1.2"/>
+      <rect x="28" y="30" width="58" height="46" rx="12" fill="rgba(255,255,255,0.06)" fill-opacity="1" stroke="rgba(255,255,255,0.14)" stroke-width="1"/><rect x="42" y="48" width="30" height="10" rx="5" fill="#3B82F6" opacity="0.4"/><rect x="102" y="30" width="58" height="46" rx="12" fill="rgba(255,255,255,0.06)" fill-opacity="1" stroke="rgba(255,255,255,0.14)" stroke-width="1"/><rect x="116" y="48" width="30" height="10" rx="5" fill="#3B82F6" opacity="0.4"/><rect x="176" y="30" width="58" height="46" rx="12" fill="rgba(255,255,255,0.06)" fill-opacity="1" stroke="rgba(255,255,255,0.14)" stroke-width="1"/><rect x="190" y="48" width="30" height="10" rx="5" fill="#3B82F6" opacity="0.4"/><rect x="250" y="30" width="58" height="46" rx="12" fill="url(#gradAccent)" fill-opacity="0.28" stroke="#A855F7" stroke-width="1.6"/><rect x="264" y="48" width="30" height="10" rx="5" fill="#FFFFFF" opacity="0.9"/><rect x="28" y="90" width="58" height="46" rx="12" fill="rgba(255,255,255,0.06)" fill-opacity="1" stroke="rgba(255,255,255,0.14)" stroke-width="1"/><rect x="42" y="108" width="30" height="10" rx="5" fill="#3B82F6" opacity="0.4"/><rect x="102" y="90" width="58" height="46" rx="12" fill="url(#gradAccent)" fill-opacity="0.28" stroke="#A855F7" stroke-width="1.6"/><rect x="116" y="108" width="30" height="10" rx="5" fill="#FFFFFF" opacity="0.9"/><rect x="176" y="90" width="58" height="46" rx="12" fill="rgba(255,255,255,0.06)" fill-opacity="1" stroke="rgba(255,255,255,0.14)" stroke-width="1"/><rect x="190" y="108" width="30" height="10" rx="5" fill="#3B82F6" opacity="0.4"/><rect x="250" y="90" width="58" height="46" rx="12" fill="rgba(255,255,255,0.06)" fill-opacity="1" stroke="rgba(255,255,255,0.14)" stroke-width="1"/><rect x="264" y="108" width="30" height="10" rx="5" fill="#3B82F6" opacity="0.4"/><rect x="28" y="150" width="58" height="46" rx="12" fill="rgba(255,255,255,0.06)" fill-opacity="1" stroke="rgba(255,255,255,0.14)" stroke-width="1"/><rect x="42" y="168" width="30" height="10" rx="5" fill="#3B82F6" opacity="0.4"/><rect x="102" y="150" width="58" height="46" rx="12" fill="rgba(255,255,255,0.06)" fill-opacity="1" stroke="rgba(255,255,255,0.14)" stroke-width="1"/><rect x="116" y="168" width="30" height="10" rx="5" fill="#3B82F6" opacity="0.4"/><rect x="176" y="150" width="58" height="46" rx="12" fill="rgba(255,255,255,0.06)" fill-opacity="1" stroke="rgba(255,255,255,0.14)" stroke-width="1"/><rect x="190" y="168" width="30" height="10" rx="5" fill="#3B82F6" opacity="0.4"/><rect x="250" y="150" width="58" height="46" rx="12" fill="rgba(255,255,255,0.06)" fill-opacity="1" stroke="rgba(255,255,255,0.14)" stroke-width="1"/><rect x="264" y="168" width="30" height="10" rx="5" fill="#3B82F6" opacity="0.4"/>
+    </g>
+</svg>
