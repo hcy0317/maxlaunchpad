@@ -19,22 +19,20 @@ describe('keyboard label sizing contract', () => {
   it('keeps tab label sizing larger than key label sizing in the base stylesheet', () => {
     const css = readProjectFile('src', 'renderer', 'styles', 'global.css');
 
-    expect(css).toContain('--key-button-label-font-size: clamp(11px, 11.5cqw, 15px);');
-    expect(css).toContain('--tab-button-label-font-size: clamp(12px, 12cqw, 16px);');
+    expect(css).toContain('--key-button-label-font-size: clamp(11.5px, 10.2cqw, 13px);');
+    expect(css).toContain('--tab-button-label-font-size: clamp(13.5px, 12.2cqw, 14.5px);');
   });
 
-  it('keeps tab shortcut markers on the left while vertically centered with tab labels', () => {
+  it('keeps corner key indices crisp and tab numbers cleanly aligned with tab labels', () => {
     const css = readProjectFile('src', 'renderer', 'styles', 'global.css');
 
     expect(css).toContain(`.key-btn-key {
   position: absolute;
-  top: 3px;
-  left: 3px;`);
+  top: 7px;
+  left: 9px;`);
     expect(css).toContain(`.num-key-number {
-  position: absolute;
-  top: 50%;
-  left: 3px;`);
-    expect(css).toContain('transform: translateY(-50%);');
+  flex: 0 0 auto;`);
+    expect(css).toContain('align-items: center;');
   });
 
   it('moves and scales button content for icon-only and text-only hidden states', () => {

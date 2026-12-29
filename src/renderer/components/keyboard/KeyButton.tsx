@@ -56,6 +56,7 @@ export const KeyButton = React.memo(function KeyButton({
 
   const className = [
     'key-btn',
+    filePath ? 'is-configured' : 'is-empty',
     isDragOver ? 'drag-over' : '',
     isMoveSource ? 'move-source' : '',
     isHidden ? 'hidden' : '',
@@ -123,7 +124,9 @@ export const KeyButton = React.memo(function KeyButton({
 
   const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
     if (consumeMoveClick(e) || e.detail > 1) return;
-    if (keyConfig?.filePath) onClick(keyConfig);
+    if (keyConfig?.filePath) {
+      onClick(keyConfig);
+    }
   };
 
   const handleDoubleClick = (e: React.MouseEvent<HTMLButtonElement>) => {

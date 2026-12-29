@@ -29,7 +29,7 @@ export function EditTabModal({ tabId }: EditTabModalProps) {
   };
 
   return (
-    <Modal title={t('modals.editTab.titleWithTab', { tabId })} width={400}>
+    <Modal title={t('modals.editTab.titleWithTab', { tabId })} width={480}>
       <div className="modal-row">
         <label>{t('modals.editTab.tabLabel')}</label>
         <input
@@ -43,7 +43,9 @@ export function EditTabModal({ tabId }: EditTabModalProps) {
       </div>
 
       <div className="modal-actions">
-        <button onClick={handleSave}>{t('modals.common.save')}</button>
+        <button className="btn-primary" onClick={handleSave}>
+          {t('modals.common.save')}
+        </button>
         <button onClick={() => dispatch({ type: 'CLOSE_MODAL' })}>
           {t('modals.common.cancel')}
         </button>

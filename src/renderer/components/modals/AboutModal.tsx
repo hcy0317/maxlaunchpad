@@ -22,32 +22,26 @@ export function AboutModal(): ReactElement {
   }, []);
 
   return (
-    <Modal title={t('modals.about.titleWithApp', { appName: APP_NAME })} width={350}>
+    <Modal title={t('modals.about.titleWithApp', { appName: APP_NAME })} width={440}>
       {appInfo ? (
-        <div>
+        <div className="about-info-card">
           <div className="modal-row">
             <label>{t('modals.about.application')}:</label>
-            <span>{appInfo.name}</span>
+            <span className="about-value">{appInfo.name}</span>
           </div>
 
           <div className="modal-row">
             <label>{t('modals.about.version')}:</label>
-            <span>{appInfo.version}</span>
+            <span className="about-value">{appInfo.version}</span>
           </div>
 
           <div className="modal-row">
             <label>{t('modals.about.gitCommit')}:</label>
-            <span
-              style={{
-                fontFamily: 'monospace',
-                fontSize: '0.9em',
-                backgroundColor: 'var(--selected-background-color)',
-                padding: '2px 6px',
-                borderRadius: '3px',
-              }}
-            >
-              {appInfo.gitCommitId}
-            </span>
+            {appInfo.gitCommitId ? (
+              <span className="hotkey-badge">{appInfo.gitCommitId}</span>
+            ) : (
+              <span className="about-value">—</span>
+            )}
           </div>
         </div>
       ) : (
@@ -79,7 +73,7 @@ export function AboutModal(): ReactElement {
       </div>
 
       <div className="modal-actions">
-        <button onClick={() => dispatch({ type: 'CLOSE_MODAL' })}>
+        <button className="btn-primary" onClick={() => dispatch({ type: 'CLOSE_MODAL' })}>
           {t('modals.common.close')}
         </button>
       </div>

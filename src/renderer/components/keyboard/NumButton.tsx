@@ -29,7 +29,8 @@ export const NumButton = React.memo(function NumButton({
 
   return (
     <button
-      className={`key-btn num-key-btn ${isSelected ? 'selected' : ''} ${
+      type="button"
+      className={`key-btn num-key-btn ${label ? 'has-label' : 'no-label'} ${isSelected ? 'selected' : ''} ${
         isMoveSource ? 'tab-move-source' : ''
       } ${isHidden ? 'hidden' : ''}`}
       data-tab-id={keyId}

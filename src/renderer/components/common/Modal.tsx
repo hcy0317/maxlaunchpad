@@ -9,7 +9,7 @@ interface ModalProps {
   width?: number;
 }
 
-export function Modal({ title, onClose, children, width = 400 }: ModalProps) {
+export function Modal({ title, onClose, children, width = 520 }: ModalProps) {
   const dispatch = useDispatch();
 
   useEffect(() => {
@@ -34,7 +34,7 @@ export function Modal({ title, onClose, children, width = 400 }: ModalProps) {
     <div className="modal-overlay" onClick={handleOverlayClick}>
       <div
         className="modal-content"
-        style={width !== 400 ? { width: `${width}px` } : undefined}
+        style={width !== 520 ? { width: `${width}px` } : undefined}
         role="dialog"
         aria-modal="true"
       >

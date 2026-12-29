@@ -43,6 +43,7 @@ const setResizableMock = jest.fn();
 const setAlwaysOnTopMock = jest.fn();
 const setVisibleOnAllWorkspacesMock = jest.fn();
 const isDestroyedMock = jest.fn(() => false);
+const isFocusedMock = jest.fn(() => false);
 const isVisibleMock = jest.fn(() => false);
 const discardShowTraceMock = jest.fn();
 const centerMock = jest.fn();
@@ -54,6 +55,7 @@ const isMaximizedMock = jest.fn(() => false);
 const setBoundsMock = jest.fn();
 const setFullScreenMock = jest.fn();
 const setSizeMock = jest.fn();
+const setBackgroundColorMock = jest.fn();
 const hideMock = jest.fn();
 const showMock = jest.fn();
 const unmaximizeMock = jest.fn();
@@ -145,6 +147,7 @@ describe('createMainWindow', () => {
     setAlwaysOnTopMock.mockClear();
     setVisibleOnAllWorkspacesMock.mockClear();
     isDestroyedMock.mockClear();
+    isFocusedMock.mockReset().mockReturnValue(false);
     isVisibleMock.mockReset().mockReturnValue(false);
     discardShowTraceMock.mockClear();
     centerMock.mockClear();
@@ -160,6 +163,7 @@ describe('createMainWindow', () => {
     setBoundsMock.mockClear();
     setFullScreenMock.mockClear();
     setSizeMock.mockClear();
+    setBackgroundColorMock.mockClear();
     hideMock.mockClear();
     showMock.mockClear();
     unmaximizeMock.mockClear();
@@ -189,6 +193,7 @@ describe('createMainWindow', () => {
         isFullScreen: isFullScreenMock,
         isMaximized: isMaximizedMock,
         isDestroyed: isDestroyedMock,
+        isFocused: isFocusedMock,
         isVisible: isVisibleMock,
         loadURL: loadUrlMock,
         on: onMock,
@@ -198,6 +203,7 @@ describe('createMainWindow', () => {
         setMovable: setMovableMock,
         setResizable: setResizableMock,
         setAlwaysOnTop: setAlwaysOnTopMock,
+        setBackgroundColor: setBackgroundColorMock,
         setSize: setSizeMock,
         setVisibleOnAllWorkspaces: setVisibleOnAllWorkspacesMock,
         show: showMock,
@@ -1466,5 +1472,36 @@ describe('createMainWindow', () => {
 
     expect(setMovableMock).toHaveBeenLastCalledWith(true);
     expect(setAlwaysOnTopMock).toHaveBeenLastCalledWith(false);
+  });
+
+  it('skips redundant win.focus() when win.show() already focused the window', async () => {
+    const { createMainWindow, showMainWindow } = await import('../window');
+
+    createMainWindow();
+    showMock.mockImplementationOnce(() => {
+      isFocusedMock.mockReturnValue(true);
+    });
+
+    showMainWindow();
+
+    expect(showMock).toHaveBeenCalledTimes(1);
+    expect(focusMock).not.toHaveBeenCalled();
+  });
+
+  it('syncs native window background color with light and dark themes', async () => {
+    loadSettingsMock.mockReturnValue({
+      windowSize: { width: 720, height: 480 },
+      lockWindowCenter: true,
+      theme: 'dark',
+    });
+    const { createMainWindow, setWindowThemeBackground } = await import('../window');
+
+    createMainWindow();
+    expect(browserWindowMock).toHaveBeenCalledWith(
+      expect.objectContaining({ backgroundColor: '#12141a', paintWhenInitiallyHidden: true }),
+    );
+
+    setWindowThemeBackground('light');
+    expect(setBackgroundColorMock).toHaveBeenCalledWith('#f6f7f9');
   });
 });
