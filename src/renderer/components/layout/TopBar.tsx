@@ -10,6 +10,7 @@ import type { FlushCurrentConfig } from '../../hooks/useConfigSync';
 import { type FileCommand, useFileCommands } from '../../hooks/useFileCommands';
 import { IS_MAC, IS_WINDOWS } from '../../platform';
 import { useAppState, useDispatch } from '../../state/store';
+import { BrandMark, CheckIcon, ChevronRightIcon, CloseIcon, MinimizeIcon } from '../common/Icons';
 import { SearchBox } from './SearchBox';
 
 type MenuId = 'file' | 'view' | 'tools' | 'settings' | 'help' | null;
@@ -177,8 +178,11 @@ const MenuBar = memo(function MenuBar({
 
   return (
     <div className="main-menu" ref={menuRef}>
-      <div className="app-title" title={APP_NAME}>
-        {APP_NAME}
+      <div className="app-brand">
+        <BrandMark className="app-brand-mark" size={18} />
+        <div className="app-title" title={APP_NAME}>
+          {APP_NAME}
+        </div>
       </div>
       <div
         className={`topbar-menu-items${shouldShowMenuItems ? '' : ' menu-items-hidden'}`}
@@ -186,7 +190,7 @@ const MenuBar = memo(function MenuBar({
       >
         {/* File menu */}
         <div
-          className="menu-item"
+          className={`menu-item${openMenu === 'file' ? ' is-open' : ''}`}
           onClick={() => handleMenuClick('file')}
           onMouseEnter={() => handleMenuHover('file')}
         >
@@ -212,7 +216,7 @@ const MenuBar = memo(function MenuBar({
 
         {/* View menu */}
         <div
-          className="menu-item"
+          className={`menu-item${openMenu === 'view' ? ' is-open' : ''}${isDragDropMode ? ' has-active-mode' : ''}`}
           onClick={() => handleMenuClick('view')}
           onMouseEnter={() => handleMenuHover('view')}
         >
@@ -224,7 +228,9 @@ const MenuBar = memo(function MenuBar({
                 onClick={handleToggleDragDrop}
                 title={t('menu.dragDropModeTooltip')}
               >
-                <span className="menu-check">{isDragDropMode ? '✓' : ''}</span>
+                <span className="menu-check">
+                  {isDragDropMode ? <CheckIcon size={13} /> : null}
+                </span>
                 {t('menu.dragDropMode')}
               </div>
               <div
@@ -232,7 +238,9 @@ const MenuBar = memo(function MenuBar({
                 onClick={handleToggleLockCenter}
                 title={t('menu.centerWindowTooltip')}
               >
-                <span className="menu-check">{settings.lockWindowCenter ? '✓' : ''}</span>
+                <span className="menu-check">
+                  {settings.lockWindowCenter ? <CheckIcon size={13} /> : null}
+                </span>
                 {t('menu.centerWindow')}
               </div>
               <div className="context-menu-separator" />
@@ -244,7 +252,9 @@ const MenuBar = memo(function MenuBar({
               >
                 <span className="menu-check"></span>
                 {t('menu.hideElements')}
-                <span className="submenu-arrow">▸</span>
+                <span className="submenu-arrow">
+                  <ChevronRightIcon size={12} />
+                </span>
                 {hideSubmenuOpen && (
                   <div className="dropdown-menu submenu">
                     <div
@@ -252,7 +262,9 @@ const MenuBar = memo(function MenuBar({
                       onClick={() => handleToggleHideElement('menu')}
                       title={t('menu.hideMenuBarTooltip', { key: settings.menuRevealKey })}
                     >
-                      <span className="menu-check">{hideElements.menu ? '✓' : ''}</span>
+                      <span className="menu-check">
+                        {hideElements.menu ? <CheckIcon size={13} /> : null}
+                      </span>
                       {t('menu.hideMenuBar', { key: settings.menuRevealKey })}
                     </div>
                     <div
@@ -260,7 +272,9 @@ const MenuBar = memo(function MenuBar({
                       onClick={() => handleToggleHideElement('buttonIcons')}
                       title={t('menu.hideButtonIconsTooltip')}
                     >
-                      <span className="menu-check">{hideElements.buttonIcons ? '✓' : ''}</span>
+                      <span className="menu-check">
+                        {hideElements.buttonIcons ? <CheckIcon size={13} /> : null}
+                      </span>
                       {t('menu.hideButtonIcons')}
                     </div>
                     <div
@@ -268,7 +282,9 @@ const MenuBar = memo(function MenuBar({
                       onClick={() => handleToggleHideElement('buttonText')}
                       title={t('menu.hideButtonTextTooltip')}
                     >
-                      <span className="menu-check">{hideElements.buttonText ? '✓' : ''}</span>
+                      <span className="menu-check">
+                        {hideElements.buttonText ? <CheckIcon size={13} /> : null}
+                      </span>
                       {t('menu.hideButtonText')}
                     </div>
                     <div
@@ -276,7 +292,9 @@ const MenuBar = memo(function MenuBar({
                       onClick={() => handleToggleHideElement('emptyButtons')}
                       title={t('menu.hideEmptyButtonsTooltip')}
                     >
-                      <span className="menu-check">{hideElements.emptyButtons ? '✓' : ''}</span>
+                      <span className="menu-check">
+                        {hideElements.emptyButtons ? <CheckIcon size={13} /> : null}
+                      </span>
                       {t('menu.hideEmptyButtons')}
                     </div>
                     <div className="context-menu-separator" />
@@ -285,7 +303,9 @@ const MenuBar = memo(function MenuBar({
                       onClick={() => handleToggleHideElement('rowF')}
                       title={t('menu.hideFunctionKeysTooltip')}
                     >
-                      <span className="menu-check">{hideElements.rowF ? '✓' : ''}</span>
+                      <span className="menu-check">
+                        {hideElements.rowF ? <CheckIcon size={13} /> : null}
+                      </span>
                       {t('menu.hideFunctionKeys')}
                     </div>
                     <div
@@ -293,7 +313,9 @@ const MenuBar = memo(function MenuBar({
                       onClick={() => handleToggleHideElement('row1')}
                       title={t('menu.hideLetterKeysRow1Tooltip')}
                     >
-                      <span className="menu-check">{hideElements.row1 ? '✓' : ''}</span>
+                      <span className="menu-check">
+                        {hideElements.row1 ? <CheckIcon size={13} /> : null}
+                      </span>
                       {t('menu.hideLetterKeysRow1')}
                     </div>
                     <div
@@ -301,7 +323,9 @@ const MenuBar = memo(function MenuBar({
                       onClick={() => handleToggleHideElement('row2')}
                       title={t('menu.hideLetterKeysRow2Tooltip')}
                     >
-                      <span className="menu-check">{hideElements.row2 ? '✓' : ''}</span>
+                      <span className="menu-check">
+                        {hideElements.row2 ? <CheckIcon size={13} /> : null}
+                      </span>
                       {t('menu.hideLetterKeysRow2')}
                     </div>
                     <div
@@ -309,7 +333,9 @@ const MenuBar = memo(function MenuBar({
                       onClick={() => handleToggleHideElement('row3')}
                       title={t('menu.hideLetterKeysRow3Tooltip')}
                     >
-                      <span className="menu-check">{hideElements.row3 ? '✓' : ''}</span>
+                      <span className="menu-check">
+                        {hideElements.row3 ? <CheckIcon size={13} /> : null}
+                      </span>
                       {t('menu.hideLetterKeysRow3')}
                     </div>
                   </div>
@@ -321,7 +347,7 @@ const MenuBar = memo(function MenuBar({
 
         {/* Tools menu - platform-specific */}
         <div
-          className="menu-item"
+          className={`menu-item${openMenu === 'tools' ? ' is-open' : ''}`}
           onClick={() => handleMenuClick('tools')}
           onMouseEnter={() => handleMenuHover('tools')}
         >
@@ -364,7 +390,7 @@ const MenuBar = memo(function MenuBar({
 
         {/* Settings menu */}
         <div
-          className="menu-item"
+          className={`menu-item${openMenu === 'settings' ? ' is-open' : ''}`}
           onClick={() => handleMenuClick('settings')}
           onMouseEnter={() => handleMenuHover('settings')}
         >
@@ -383,7 +409,7 @@ const MenuBar = memo(function MenuBar({
 
         {/* Help menu */}
         <div
-          className="menu-item"
+          className={`menu-item${openMenu === 'help' ? ' is-open' : ''}`}
           onClick={() => handleMenuClick('help')}
           onMouseEnter={() => handleMenuHover('help')}
         >
@@ -411,7 +437,7 @@ const MenuBar = memo(function MenuBar({
           title={t('menu.minimizeWindow')}
           onClick={handleMinimizeWindow}
         >
-          <span aria-hidden="true">-</span>
+          <MinimizeIcon size={13} />
         </button>
         <button
           type="button"
@@ -420,7 +446,7 @@ const MenuBar = memo(function MenuBar({
           title={t('menu.closeWindow')}
           onClick={handleCloseWindow}
         >
-          <span aria-hidden="true">&times;</span>
+          <CloseIcon size={13} />
         </button>
       </div>
     </div>

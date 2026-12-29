@@ -47,7 +47,8 @@
     "documentation": "文档",
     "about": "关于",
     "searchPlaceholder": "搜索 (Ctrl+F)",
-    "searchPlaceholderMac": "搜索 (Cmd+F)"
+    "searchPlaceholderMac": "搜索 (Cmd+F)",
+    "clearSearch": "清除搜索"
   },
   "contextMenu": {
     "edit": "编辑",

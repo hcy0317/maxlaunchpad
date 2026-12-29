@@ -47,7 +47,8 @@
     "documentation": "Documentation",
     "about": "About",
     "searchPlaceholder": "Search (Ctrl+F)",
-    "searchPlaceholderMac": "Search (Cmd+F)"
+    "searchPlaceholderMac": "Search (Cmd+F)",
+    "clearSearch": "Clear search"
   },
   "contextMenu": {
     "edit": "Edit",

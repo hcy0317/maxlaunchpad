@@ -141,7 +141,7 @@ export function OptionsModal(): ReactElement {
 
   return (
     <Modal title={t('modals.options.title')}>
-      <div className="modal-row">
+      <div className="modal-row modal-row-toggle">
         <div className="modifier-keys">
           <label>
             <input
@@ -154,7 +154,7 @@ export function OptionsModal(): ReactElement {
         </div>
       </div>
 
-      <div className="modal-row">
+      <div className="modal-row modal-row-toggle">
         <div className="modifier-keys">
           <label>
             <input type="checkbox" checked={startInTray} onChange={handleStartInTrayChange} />
@@ -231,7 +231,11 @@ export function OptionsModal(): ReactElement {
       </div>
 
       <div className="modal-actions">
-        <button onClick={() => dispatch({ type: 'CLOSE_MODAL' })}>
+        <button
+          type="button"
+          className="btn-primary"
+          onClick={() => dispatch({ type: 'CLOSE_MODAL' })}
+        >
           {t('modals.common.close')}
         </button>
       </div>

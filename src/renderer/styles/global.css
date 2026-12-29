@@ -1,11 +1,15 @@
 /* ============================================
-   1. Theme Variables
+   1. Theme Variables & OKLCH Token Synthesis
    ============================================ */
 :root {
+  /* Legacy 3-variable public theme contract */
   --background-color: #fafafa;
   --selected-background-color: #e3f2fd;
   --text-color: #212121;
-  --keyboard-gap: 8px;
+
+  /* Layout & sizing tokens */
+  --keyboard-gap: 9px;
+  --keyboard-zone-gap: 10px;
   --key-button-label-font-size: clamp(11px, 11.5cqw, 15px);
   --tab-button-label-font-size: clamp(12px, 12cqw, 16px);
   --keyboard-f-row-fallback-height: clamp(72px, 5vw, 132px);
@@ -17,16 +21,221 @@
     'Noto Sans', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
     'Noto Color Emoji';
   --app-font-family: var(--system-font-family);
+  --mono-font-family:
+    ui-monospace, 'SFMono-Regular', 'Cascadia Code', 'JetBrains Mono', Menlo, Consolas, monospace;
+
+  /* Geometry & motion curves */
+  --radius-xs: 5px;
+  --radius-sm: 8px;
+  --radius-md: 11px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --radius-pill: 999px;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.22, 1.18, 0.36, 1);
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --dur-fast: 110ms;
+  --dur-normal: 180ms;
+  --dur-slow: 260ms;
+
+  /* OKLab dynamic light palette (WCAG AA >= 4.8:1 across all 9 built-in themes, zero hue-sweep) */
+  --ui-text: color-mix(in oklab, var(--text-color) 56%, #000000);
+  --ui-text-secondary: color-mix(in oklab, var(--ui-text) 85%, var(--background-color));
+  --ui-text-muted: color-mix(in oklab, var(--ui-text) 79%, var(--background-color));
+  --ui-canvas-bg:
+    radial-gradient(
+      76% 52% at 14% 0%,
+      color-mix(in oklab, var(--selected-background-color) 44%, transparent),
+      transparent 68%
+    ),
+    radial-gradient(
+      64% 48% at 88% 100%,
+      color-mix(in oklab, var(--selected-background-color) 30%, transparent),
+      transparent 70%
+    ),
+    color-mix(in oklab, var(--background-color) 96%, #e8e8e8);
+  --ui-header-bg: color-mix(in oklab, var(--background-color) 84%, #ffffff);
+  --ui-dock-bg: color-mix(in oklab, var(--background-color) 94%, var(--ui-text));
+  --ui-stage-bg: color-mix(in oklab, var(--background-color) 72%, #ffffff);
+  --ui-rail-bg: color-mix(in oklab, var(--background-color) 94%, var(--ui-text));
+  --ui-surface: color-mix(in oklab, var(--background-color) 52%, #ffffff);
+  --ui-surface-elevated: color-mix(in oklab, var(--background-color) 34%, #ffffff);
+  --ui-surface-glass: color-mix(in oklab, var(--ui-surface-elevated) 90%, transparent);
+  --ui-key-bg: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--background-color) 22%, #ffffff) 0%,
+    color-mix(in oklab, var(--background-color) 54%, #ffffff) 100%
+  );
+  --ui-key-hover-bg: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--selected-background-color) 28%, #ffffff) 0%,
+    color-mix(in oklab, var(--selected-background-color) 42%, #ffffff) 100%
+  );
+  --ui-key-active-bg: color-mix(in oklab, var(--selected-background-color) 56%, #ffffff);
+  --ui-key-empty-bg: color-mix(in oklab, var(--background-color) 86%, transparent);
+  --ui-key-empty-hover-bg: color-mix(in oklab, var(--background-color) 42%, #ffffff);
+  --ui-pill-bg: color-mix(in oklab, var(--background-color) 24%, #ffffff);
+  --ui-border-subtle: color-mix(in oklab, var(--ui-text) 10%, transparent);
+  --ui-border-strong: color-mix(in oklab, var(--ui-text) 19%, transparent);
+  --ui-border-empty: color-mix(in oklab, var(--ui-text) 15%, transparent);
+
+  /* Organic theme-derived accent */
+  --ui-accent: color-mix(in oklab, var(--text-color) 58%, #000000);
+  --ui-accent-bg: color-mix(in oklab, var(--ui-accent) 82%, #000000);
+  --ui-accent-hover: color-mix(in oklab, var(--ui-accent-bg) 88%, #000000);
+  --ui-accent-fg: #ffffff;
+  --ui-accent-soft: color-mix(in oklab, var(--selected-background-color) 52%, transparent);
+  --ui-accent-border: color-mix(in oklab, var(--ui-accent) 42%, transparent);
+  --ui-accent-glow: color-mix(in oklab, var(--ui-accent) 24%, transparent);
+  --ui-danger: #b91c1c;
+  --ui-danger-hover-bg: #c42b1c;
+  --ui-danger-soft: color-mix(in oklab, #c42b1c 14%, transparent);
+
+  /* Layered specular elevation */
+  --ui-specular-stage:
+    inset 0 1px 0 color-mix(in oklab, #ffffff 84%, transparent),
+    0 8px 24px -12px color-mix(in oklab, var(--ui-text) 14%, transparent),
+    0 1px 2px color-mix(in oklab, var(--ui-text) 6%, transparent);
+  --ui-key-shadow:
+    inset 0 1px 0 color-mix(in oklab, #ffffff 88%, transparent),
+    inset 0 -1.5px 0 color-mix(in oklab, var(--ui-text) 8%, transparent),
+    0 2px 5px -2px color-mix(in oklab, var(--ui-text) 14%, transparent),
+    0 1px 1.5px color-mix(in oklab, var(--ui-text) 7%, transparent);
+  --ui-key-hover-shadow:
+    inset 0 1px 0 color-mix(in oklab, #ffffff 94%, transparent),
+    inset 0 -1.5px 0 color-mix(in oklab, var(--ui-accent) 20%, transparent),
+    0 7px 18px -6px color-mix(in oklab, var(--ui-accent) 26%, transparent),
+    0 2px 4px -1px color-mix(in oklab, var(--ui-text) 10%, transparent);
+  --ui-key-active-shadow:
+    inset 0 1px 2.5px color-mix(in oklab, var(--ui-text) 15%, transparent),
+    0 0 0 1px var(--ui-accent-border);
+  --ui-pill-shadow:
+    inset 0 1px 0 color-mix(in oklab, #ffffff 90%, transparent),
+    0 2px 6px -1px color-mix(in oklab, var(--ui-text) 14%, transparent),
+    0 0 0 1px var(--ui-border-subtle);
+  --ui-popover-shadow:
+    0 14px 34px -8px rgba(10, 14, 24, 0.2), 0 4px 10px -3px rgba(10, 14, 24, 0.1),
+    inset 0 1px 0 color-mix(in oklab, #ffffff 78%, transparent);
+  --ui-modal-shadow:
+    0 24px 60px -12px rgba(10, 14, 24, 0.28), 0 8px 20px -6px rgba(10, 14, 24, 0.12),
+    inset 0 1px 0 color-mix(in oklab, #ffffff 72%, transparent);
+  --ui-overlay-bg: rgba(12, 16, 24, 0.38);
 }
 
 :root.dark-mode {
   --background-color: #121212;
   --selected-background-color: #1e3a5f;
   --text-color: #e0e0e0;
+
+  --ui-text: color-mix(in oklab, var(--text-color) 88%, #ffffff);
+  --ui-text-secondary: color-mix(in oklab, var(--ui-text) 85%, var(--background-color));
+  --ui-text-muted: color-mix(in oklab, var(--ui-text) 78%, var(--background-color));
+  --ui-canvas-bg:
+    radial-gradient(
+      76% 52% at 14% 0%,
+      color-mix(in oklab, var(--selected-background-color) 48%, transparent),
+      transparent 66%
+    ),
+    radial-gradient(
+      64% 48% at 88% 100%,
+      color-mix(in oklab, var(--selected-background-color) 32%, transparent),
+      transparent 70%
+    ),
+    color-mix(in oklab, var(--background-color) 96%, #000000);
+  --ui-header-bg: color-mix(in oklab, var(--background-color) 94%, #ffffff);
+  --ui-dock-bg: color-mix(in oklab, var(--background-color) 88%, #000000);
+  --ui-stage-bg: color-mix(in oklab, var(--background-color) 95%, #ffffff);
+  --ui-rail-bg: color-mix(in oklab, var(--background-color) 86%, #000000);
+  --ui-surface: color-mix(in oklab, var(--background-color) 91%, #ffffff);
+  --ui-surface-elevated: color-mix(in oklab, var(--background-color) 89%, #ffffff);
+  --ui-surface-glass: color-mix(in oklab, var(--ui-surface-elevated) 92%, transparent);
+  --ui-key-bg: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--background-color) 89%, #ffffff) 0%,
+    color-mix(in oklab, var(--background-color) 94%, #ffffff) 100%
+  );
+  --ui-key-hover-bg: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--selected-background-color) 76%, var(--background-color)) 0%,
+    color-mix(in oklab, var(--selected-background-color) 62%, var(--background-color)) 100%
+  );
+  --ui-key-active-bg: color-mix(
+    in oklab,
+    var(--selected-background-color) 84%,
+    var(--background-color)
+  );
+  --ui-key-empty-bg: color-mix(in oklab, var(--background-color) 97%, #ffffff);
+  --ui-key-empty-hover-bg: color-mix(in oklab, var(--background-color) 90%, #ffffff);
+  --ui-pill-bg: color-mix(
+    in oklab,
+    var(--selected-background-color) 58%,
+    color-mix(in oklab, var(--background-color) 90%, #ffffff)
+  );
+  --ui-border-subtle: color-mix(in oklab, #ffffff 10%, transparent);
+  --ui-border-strong: color-mix(in oklab, #ffffff 19%, transparent);
+  --ui-border-empty: color-mix(in oklab, #ffffff 13%, transparent);
+
+  --ui-accent: color-mix(in oklab, var(--text-color) 82%, #ffffff);
+  --ui-accent-bg: color-mix(in oklab, var(--text-color) 86%, #ffffff);
+  --ui-accent-hover: color-mix(in oklab, var(--ui-accent-bg) 90%, #ffffff);
+  --ui-accent-fg: #0a101b;
+  --ui-accent-soft: color-mix(in oklab, var(--ui-accent) 20%, transparent);
+  --ui-accent-border: color-mix(in oklab, var(--ui-accent) 44%, transparent);
+  --ui-accent-glow: color-mix(in oklab, var(--ui-accent) 30%, transparent);
+  --ui-danger: #fca5a5;
+  --ui-danger-hover-bg: #dc2626;
+  --ui-danger-soft: color-mix(in oklab, #dc2626 24%, transparent);
+
+  --ui-specular-stage:
+    inset 0 1px 0 color-mix(in oklab, #ffffff 10%, transparent),
+    0 12px 28px -10px rgba(0, 0, 0, 0.52), 0 1px 2px rgba(0, 0, 0, 0.36);
+  --ui-key-shadow:
+    inset 0 1px 0 color-mix(in oklab, #ffffff 11%, transparent),
+    inset 0 -1.5px 0 rgba(0, 0, 0, 0.34), 0 2px 6px -2px rgba(0, 0, 0, 0.45),
+    0 1px 1.5px rgba(0, 0, 0, 0.28);
+  --ui-key-hover-shadow:
+    inset 0 1px 0 color-mix(in oklab, #ffffff 16%, transparent),
+    inset 0 -1.5px 0 color-mix(in oklab, var(--ui-accent) 24%, transparent),
+    0 8px 20px -6px color-mix(in oklab, var(--ui-accent) 32%, transparent),
+    0 2px 5px rgba(0, 0, 0, 0.4);
+  --ui-key-active-shadow: inset 0 1.5px 3px rgba(0, 0, 0, 0.48), 0 0 0 1px var(--ui-accent-border);
+  --ui-pill-shadow:
+    inset 0 1px 0 color-mix(in oklab, #ffffff 16%, transparent), 0 2px 8px -1px rgba(0, 0, 0, 0.42),
+    0 0 0 1px color-mix(in oklab, var(--ui-accent) 26%, transparent);
+  --ui-popover-shadow:
+    0 18px 42px -8px rgba(0, 0, 0, 0.62), 0 4px 12px -2px rgba(0, 0, 0, 0.38),
+    inset 0 1px 0 color-mix(in oklab, #ffffff 12%, transparent);
+  --ui-modal-shadow:
+    0 28px 68px -12px rgba(0, 0, 0, 0.72), 0 10px 24px -6px rgba(0, 0, 0, 0.48),
+    inset 0 1px 0 color-mix(in oklab, #ffffff 12%, transparent);
+  --ui-overlay-bg: rgba(4, 7, 13, 0.62);
+}
+
+/* Flagship Studio Sapphire accent refinement for default style */
+:root:has(> body.custom-style-default),
+:root:has(> body:not([class*='custom-style-'])) {
+  --ui-accent: #2563eb;
+  --ui-accent-bg: #2563eb;
+  --ui-accent-hover: #1d4ed8;
+  --ui-accent-fg: #ffffff;
+  --ui-accent-soft: color-mix(in oklab, #2563eb 13%, transparent);
+  --ui-accent-border: color-mix(in oklab, #2563eb 36%, transparent);
+  --ui-accent-glow: color-mix(in oklab, #2563eb 24%, transparent);
+}
+
+:root.dark-mode:has(> body.custom-style-default),
+:root.dark-mode:has(> body:not([class*='custom-style-'])) {
+  --ui-accent: #7cc0ff;
+  --ui-accent-bg: #60a5fa;
+  --ui-accent-hover: #7bb6fb;
+  --ui-accent-fg: #0a101b;
+  --ui-accent-soft: color-mix(in oklab, #60a5fa 18%, transparent);
+  --ui-accent-border: color-mix(in oklab, #60a5fa 44%, transparent);
+  --ui-accent-glow: color-mix(in oklab, #60a5fa 30%, transparent);
 }
 
 /* ============================================
-   2. Base & Reset
+   2. Base, Reset & Sleek Scrollbars
    ============================================ */
 *,
 *::before,
@@ -42,8 +251,11 @@ body,
   margin: 0;
   padding: 0;
   overflow: hidden;
+  background: var(--background-color);
+  color: var(--ui-text);
   font-family: var(--app-font-family);
   font-size: 14px;
+  -webkit-font-smoothing: antialiased;
 }
 
 button,
@@ -53,48 +265,117 @@ textarea {
   font-family: var(--app-font-family);
 }
 
-/* ============================================
-   3. App Container
-   ============================================ */
-.app-container {
-  width: 100%;
-  height: 100%;
-  display: grid;
-  gap: var(--keyboard-gap);
-  padding: var(--keyboard-gap);
-  background: var(--background-color);
-  grid-template-rows: 40px auto;
-  transition: grid-template-rows 0.15s;
+.modal-content::-webkit-scrollbar,
+.app-picker-dropdown::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.modal-content::-webkit-scrollbar-track,
+.app-picker-dropdown::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.modal-content::-webkit-scrollbar-thumb,
+.app-picker-dropdown::-webkit-scrollbar-thumb {
+  border-radius: var(--radius-pill);
+  background: var(--ui-border-strong);
+}
+
+.modal-content::-webkit-scrollbar-thumb:hover,
+.app-picker-dropdown::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklab, var(--ui-text) 34%, transparent);
 }
 
 /* ============================================
-   4. Menu Bar
+   3. App Container & Loading State
+   ============================================ */
+.app-container {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-rows: 42px minmax(0, 1fr);
+  gap: 8px;
+  padding: 0 14px 16px;
+  background: var(--ui-canvas-bg);
+  color: var(--ui-text);
+  box-shadow: inset 0 0 0 1px var(--ui-border-subtle);
+  transition: grid-template-rows var(--dur-normal) var(--ease-standard);
+}
+
+.app-container[data-window-reveal='entering'] .f-keys-row,
+.app-container[data-window-reveal='entering'] .letter-keys-row {
+  animation: stage-summon 200ms var(--ease-out-expo) both;
+}
+
+.app-loading {
+  grid-row: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 100%;
+  color: var(--ui-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+.app-loading-mark {
+  color: var(--ui-text);
+  animation: brand-breathe 1.8s ease-in-out infinite;
+}
+
+/* ============================================
+   4. Top Bar, Brand, Menus & Search
    ============================================ */
 .main-menu {
   position: relative;
   z-index: 1000;
   display: flex;
   align-items: center;
-  height: 40px;
-  padding: 0 10px;
+  gap: 4px;
+  height: 42px;
+  margin: 0 -14px;
+  padding-left: 16px;
   padding-right: 100px;
+  border-bottom: 1px solid var(--ui-border-subtle);
+  background: var(--ui-header-bg);
   user-select: none;
   -webkit-app-region: drag;
   transition:
-    height 0.15s,
-    opacity 0.15s,
-    padding 0.15s;
+    height var(--dur-normal) var(--ease-standard),
+    opacity var(--dur-normal) var(--ease-standard),
+    padding var(--dur-normal) var(--ease-standard);
+}
+
+.app-brand {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 0 0 auto;
+  margin-right: 10px;
+  min-width: 0;
+  -webkit-app-region: drag;
+}
+
+.app-brand-mark {
+  flex: 0 0 auto;
+  color: var(--ui-text);
 }
 
 .app-title {
   flex: 0 0 auto;
-  max-width: 160px;
-  margin-right: 12px;
+  max-width: 148px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--text-color);
+  color: var(--ui-text);
+  font-size: 13px;
   font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 .topbar-menu-items {
@@ -105,11 +386,11 @@ textarea {
   min-width: 0;
   overflow: visible;
   opacity: 1;
-  transform: translateX(0);
+  transform: none;
   transition:
-    max-width 0.18s ease,
-    opacity 0.14s ease,
-    transform 0.18s ease;
+    max-width var(--dur-normal) var(--ease-out-expo),
+    opacity 140ms var(--ease-standard),
+    transform var(--dur-normal) var(--ease-out-expo);
   -webkit-app-region: no-drag;
 }
 
@@ -125,38 +406,178 @@ textarea {
 .menu-item {
   flex: 0 0 auto;
   position: relative;
-  margin-right: 24px;
-  padding: 0 8px;
-  border-radius: 4px 4px 0 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  margin-right: 2px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
-  color: var(--text-color) !important;
+  color: var(--ui-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
   white-space: nowrap;
   -webkit-app-region: no-drag;
+  transition:
+    background var(--dur-fast) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard);
 }
 
-.menu-item:hover {
-  background: var(--selected-background-color);
+.menu-item:hover,
+.menu-item.is-open {
+  background: var(--ui-accent-soft);
+  color: var(--ui-text);
+}
+
+.menu-item.has-active-mode::after {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ui-accent);
+  box-shadow: 0 0 6px var(--ui-accent-glow);
+  flex: 0 0 auto;
 }
 
 .menu-item.disabled {
-  opacity: 0.5;
+  opacity: 0.48;
   cursor: not-allowed;
   pointer-events: none;
-  background-color: transparent !important;
+  background-color: transparent;
 }
 
 .menu-check {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 16px;
-  margin-right: 8px;
-  text-align: center;
+  height: 16px;
+  margin-right: 6px;
+  color: var(--ui-accent);
+  flex-shrink: 0;
 }
 
 /* 4.2 Menu Search */
 .menu-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 0 1 176px;
+  min-width: 96px;
+  height: 28px;
   margin-left: auto;
+  margin-right: 0;
+  padding: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  cursor: default;
+  transition: flex-basis var(--dur-normal) var(--ease-out-expo);
 }
 
+.menu-search.is-focused,
+.menu-search.has-query {
+  flex-basis: 214px;
+}
+
+.menu-search:hover {
+  background: transparent;
+}
+
+.search-leading-icon {
+  position: absolute;
+  left: 10px;
+  color: var(--ui-text-muted);
+  pointer-events: none;
+  transition: color var(--dur-fast) var(--ease-standard);
+}
+
+.menu-search.is-focused .search-leading-icon,
+.menu-search.has-query .search-leading-icon {
+  color: var(--ui-accent);
+}
+
+.menu-search-input {
+  width: 100%;
+  height: 28px;
+  padding: 0 54px 0 30px;
+  border: 1px solid var(--ui-border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font-size: 12.5px;
+  transition:
+    border-color var(--dur-fast) var(--ease-standard),
+    background var(--dur-fast) var(--ease-standard),
+    box-shadow var(--dur-fast) var(--ease-standard);
+}
+
+.menu-search-input::placeholder {
+  color: var(--ui-text-muted);
+}
+
+.menu-search-input:focus {
+  outline: none;
+}
+
+.menu-search.is-focused .menu-search-input,
+.menu-search.has-query .menu-search-input {
+  padding-right: 28px;
+  border-color: var(--ui-accent-border);
+  background: var(--ui-surface-elevated);
+  box-shadow: 0 0 0 3px var(--ui-accent-soft);
+}
+
+.search-shortcut-hint {
+  position: absolute;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 5px;
+  border: 1px solid var(--ui-border-subtle);
+  border-radius: var(--radius-xs);
+  background: var(--ui-dock-bg);
+  color: var(--ui-text-muted);
+  font-family: var(--mono-font-family);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.search-clear-btn {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ui-text-muted);
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard);
+}
+
+.search-clear-btn:hover {
+  background: var(--ui-accent-soft);
+  color: var(--ui-text);
+}
+
+.search-clear-btn:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 1px;
+}
+
+/* 4.3 Window Controls */
 .window-controls {
   position: absolute;
   top: 0;
@@ -164,113 +585,85 @@ textarea {
   bottom: 0;
   z-index: 1;
   display: flex;
-  align-items: stretch;
-  align-self: stretch;
-  margin-left: 8px;
+  align-items: center;
+  gap: 4px;
   -webkit-app-region: no-drag;
 }
 
 .window-control {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 42px;
-  height: 100%;
+  width: 32px;
+  height: 28px;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--text-color);
+  color: var(--ui-text-secondary);
   cursor: pointer;
   font: inherit;
-  font-size: 16px;
   line-height: 1;
   -webkit-app-region: no-drag;
+  transition:
+    background var(--dur-fast) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard),
+    transform var(--dur-fast) var(--ease-standard);
 }
 
 .window-control:hover {
-  background: var(--selected-background-color);
+  background: var(--ui-accent-soft);
+  color: var(--ui-text);
+}
+
+.window-control:active {
+  transform: scale(0.94);
 }
 
 .window-control.close:hover {
-  background: #c42b1c;
-  color: #fff;
-}
-
-.menu-search-input {
-  width: 140px;
-  padding: 3px 8px;
-  border: 1px solid var(--text-color);
-  border-radius: 3px;
-  background: var(--background-color);
-  color: var(--text-color);
-  opacity: 0.7;
-}
-
-.menu-search-input:focus {
-  opacity: 1;
-  outline: none;
-}
-
-.search-clear-btn {
-  position: absolute;
-  top: 50%;
-  right: 12px;
-  transform: translateY(-50%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  cursor: pointer;
-}
-
-.search-clear-btn:hover {
-  background: var(--selected-background-color);
-}
-
-.search-clear-icon {
-  position: absolute;
-  width: 1px;
-  height: 10px;
-  background: var(--text-color);
-  opacity: 0.6;
-  transform: rotate(45deg);
+  background: var(--ui-danger-hover-bg);
+  color: #ffffff;
 }
 
 /* ============================================
    5. Dropdown Menu
    ============================================ */
-
-/* 5.1 Dropdown Container */
 .dropdown-menu {
   position: absolute;
-  top: 100%;
+  top: calc(100% + 6px);
   left: 0;
   z-index: 1001;
-  min-width: 120px;
-  padding: 4px 0;
-  border: 1px solid var(--text-color);
-  border-top: none;
-  border-radius: 0 0 4px 4px;
-  background-color: var(--background-color);
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+  min-width: 176px;
+  padding: 5px;
+  border: 1px solid var(--ui-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--ui-surface-glass);
+  backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: var(--ui-popover-shadow);
+  transform-origin: top left;
+  animation: popover-spring-in 160ms var(--ease-out-expo) both;
 }
 
-/* 5.2 Dropdown Item */
 .dropdown-item {
-  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
-  color: var(--text-color);
+  color: var(--ui-text);
+  font-size: 13px;
+  font-weight: 450;
   white-space: nowrap;
+  transition:
+    background var(--dur-fast) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard);
 }
 
 .dropdown-item:hover,
 .dropdown-item.selected {
-  background-color: var(--selected-background-color);
+  background: var(--ui-accent-soft);
+  color: var(--ui-text);
 }
 
-/* 5.3 Dropdown Submenu */
 .dropdown-submenu {
   position: relative;
   display: flex;
@@ -282,73 +675,112 @@ textarea {
 }
 
 .dropdown-submenu > .submenu-arrow {
+  display: inline-flex;
+  align-items: center;
   margin-left: auto;
-  padding-left: 12px;
+  padding-left: 14px;
+  color: var(--ui-text-muted);
 }
 
 .dropdown-submenu > .dropdown-menu.submenu {
   position: absolute;
+  top: -5px;
+  left: calc(100% + 2px);
+  border-radius: var(--radius-md);
+  transform-origin: top left;
+  animation: submenu-spring-in 150ms var(--ease-out-expo) both;
+}
+
+.dropdown-submenu > .dropdown-menu.submenu::before {
+  content: '';
+  position: absolute;
   top: 0;
-  left: 100%;
-  margin-left: -1px;
-  border-radius: 4px;
-  border-top: 1px solid var(--text-color);
+  bottom: 0;
+  left: -10px;
+  width: 12px;
 }
 
 /* ============================================
-   6. Context Menu
+   6. Context Menu (Floating UI Anchor + Surface)
    ============================================ */
-
-/* 6.1 Context Menu Container */
 .context-menu {
   position: fixed;
   z-index: 3000;
-  min-width: 180px;
-  padding: 5px 0;
-  border: 1px solid var(--text-color);
-  border-radius: 4px;
-  background-color: var(--background-color);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
-/* 6.2 Context Menu Item */
+.context-menu-surface {
+  min-width: 184px;
+  padding: 5px;
+  border: 1px solid var(--ui-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--ui-surface-glass);
+  backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: var(--ui-popover-shadow);
+  transform-origin: top left;
+  animation: popover-spring-in 150ms var(--ease-out-expo) both;
+}
+
+.context-menu-surface[data-placement='top-start'] {
+  transform-origin: bottom left;
+}
+
+.context-menu-surface[data-placement='bottom-end'] {
+  transform-origin: top right;
+}
+
+.context-menu-surface[data-placement='top-end'] {
+  transform-origin: bottom right;
+}
+
 .context-menu-item {
-  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
-  color: var(--text-color);
+  color: var(--ui-text);
+  font-size: 13px;
   white-space: nowrap;
+  transition:
+    background var(--dur-fast) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard);
 }
 
 .context-menu-item:hover {
-  background-color: var(--selected-background-color);
+  background: var(--ui-accent-soft);
+  color: var(--ui-text);
 }
 
 .context-menu-item.disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: not-allowed;
   pointer-events: none;
-  background-color: transparent !important;
+  background-color: transparent;
 }
 
-/* 6.3 Context Menu Separator */
 .context-menu-separator {
   height: 1px;
-  background-color: var(--text-color);
-  opacity: 0.2;
-  margin: 5px 0;
+  margin: 5px 6px;
+  background: var(--ui-border-subtle);
 }
 
 /* ============================================
-   7. Keyboard Layout
+   7. Three-Tier Keyboard Workspace
    ============================================ */
 .keyboard-zone {
   display: grid;
   grid-template-rows: minmax(48px, 0.6fr) minmax(0, 3fr);
-  gap: var(--keyboard-gap);
+  row-gap: var(--keyboard-zone-gap);
+  column-gap: var(--keyboard-gap);
   height: 100%;
-  padding: 0 20px 20px;
+  padding: 4px 4px 0;
   min-height: 0;
-  transition: grid-template-rows 0.18s ease;
+  transition: grid-template-rows var(--dur-normal) var(--ease-out-expo);
 }
 
 .keyboard-zone.letter-rows-compact {
@@ -359,7 +791,20 @@ textarea {
   align-content: stretch;
 }
 
-/* 7.1 Keyboard Rows */
+.keyboard-zone.f-row-hidden {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.keyboard-zone.f-row-hidden.letter-rows-compact {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.keyboard-zone.f-row-hidden .num-key-btn {
+  height: 100%;
+  align-self: stretch;
+}
+
+/* 7.1 Keyboard Rows & Function Dock */
 .keyboard-row {
   display: grid;
   grid-template-columns: repeat(10, 1fr);
@@ -369,19 +814,37 @@ textarea {
 
 .f-keys-row {
   min-height: 0;
+  padding: 5px 6px;
+  border-radius: var(--radius-lg);
+  background: var(--ui-dock-bg);
+  border: 1px solid var(--ui-border-subtle);
+  box-shadow: inset 0 1px 2px color-mix(in oklab, var(--text-color) 4%, transparent);
 }
 
 .f-keys-row .key-btn {
   height: 100%;
   min-height: 0;
+  border-radius: var(--radius-sm);
 }
 
+/* 7.2 Sculpted Workspace Stage & Floating Pill Tab Rail */
 .tabbed-keyboard-panel {
   display: grid;
   grid-template-rows: 40px minmax(0, 1fr);
+  row-gap: 0;
   min-height: 0;
   position: relative;
-  transition: grid-template-rows 0.18s ease;
+  border-radius: var(--radius-xl);
+  background:
+    radial-gradient(
+      68% 42% at 50% 0%,
+      color-mix(in oklab, var(--selected-background-color) 18%, transparent),
+      transparent 72%
+    ),
+    var(--ui-stage-bg);
+  border: 1px solid var(--ui-border-subtle);
+  box-shadow: var(--ui-specular-stage);
+  transition: grid-template-rows var(--dur-normal) var(--ease-out-expo);
 }
 
 .tabbed-keyboard-panel.letter-rows-compact {
@@ -394,24 +857,76 @@ textarea {
   grid-template-rows: 40px 0;
 }
 
+.tabbed-keyboard-panel.letter-rows-hidden .num-keys-row {
+  border-radius: var(--radius-xl);
+  border-bottom: 0;
+}
+
 .num-keys-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 4px;
   height: 40px;
-  gap: 0;
+  padding: 4px 8px;
+  align-items: center;
+  background: var(--ui-rail-bg);
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  border-bottom: 1px solid var(--ui-border-subtle);
   min-height: 0;
 }
 
+.tab-active-indicator {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  z-index: 0;
+  width: var(--tab-pill-w, 0px);
+  border-radius: var(--radius-sm);
+  background: var(--ui-pill-bg);
+  box-shadow: var(--ui-pill-shadow);
+  opacity: var(--tab-pill-opacity, 0);
+  transform: translate3d(var(--tab-pill-x, 0px), 0, 0);
+  pointer-events: none;
+  will-change: transform, width;
+}
+
+.tab-active-indicator::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 1px;
+  width: 20px;
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--ui-accent);
+  opacity: 0.85;
+  transform: translateX(-50%);
+}
+
+.tab-active-indicator[data-ready='true'] {
+  transition:
+    transform 240ms var(--ease-out-expo),
+    width 240ms var(--ease-out-expo),
+    opacity 160ms var(--ease-standard);
+}
+
+/* 7.3 Staggered Letter Keycap Matrix & Tab Glide */
 .letter-keys-row {
+  display: grid;
   grid-template-columns: 1fr;
   grid-template-rows: repeat(3, 1fr);
   gap: var(--keyboard-gap);
   padding: 12px;
-  border: 1px solid var(--text-color);
-  border-top: none;
-  background-color: var(--selected-background-color);
+  background: transparent;
+  border: 0;
   min-height: 0;
+  container-type: inline-size;
+  --kb-stagger: clamp(0px, calc((100cqw - 540px) * 0.036), 14px);
   transition:
-    grid-template-rows 0.18s ease,
-    padding 0.18s ease;
+    grid-template-rows var(--dur-normal) var(--ease-out-expo),
+    padding var(--dur-normal) var(--ease-out-expo);
 }
 
 .letter-keys-row.letter-rows-compact {
@@ -424,6 +939,7 @@ textarea {
 
 .letter-keys-row.visible-letter-rows-1 {
   grid-template-rows: minmax(0, 1fr);
+  --kb-stagger: 0px;
 }
 
 .letter-keys-row.visible-letter-rows-0 {
@@ -444,21 +960,47 @@ textarea {
   min-height: 0;
 }
 
-/* 7.1.1 F-row hidden state */
-.keyboard-zone.f-row-hidden {
-  grid-template-rows: minmax(0, 1fr);
+.letter-key-grid-row[data-layout-row='row1'] {
+  padding-inline: 0 calc(var(--kb-stagger) * 2);
 }
 
-.keyboard-zone.f-row-hidden.letter-rows-compact {
-  grid-template-rows: minmax(0, 1fr);
+.letter-key-grid-row[data-layout-row='row2'] {
+  padding-inline: var(--kb-stagger) var(--kb-stagger);
 }
 
-.keyboard-zone.f-row-hidden .num-key-btn {
-  height: 100%;
-  align-self: stretch;
+.letter-key-grid-row[data-layout-row='row3'] {
+  padding-inline: calc(var(--kb-stagger) * 2) 0;
 }
 
-/* 7.2 Key Button Base */
+.letter-keys-row[data-tab-glide='right-0'] .letter-key-grid-row {
+  animation: tab-glide-right-0 220ms var(--ease-out-expo) both;
+}
+
+.letter-keys-row[data-tab-glide='right-1'] .letter-key-grid-row {
+  animation: tab-glide-right-1 220ms var(--ease-out-expo) both;
+}
+
+.letter-keys-row[data-tab-glide='left-0'] .letter-key-grid-row {
+  animation: tab-glide-left-0 220ms var(--ease-out-expo) both;
+}
+
+.letter-keys-row[data-tab-glide='left-1'] .letter-key-grid-row {
+  animation: tab-glide-left-1 220ms var(--ease-out-expo) both;
+}
+
+.letter-keys-row[data-tab-glide] .letter-key-grid-row:nth-child(1) {
+  animation-delay: 0ms;
+}
+
+.letter-keys-row[data-tab-glide] .letter-key-grid-row:nth-child(2) {
+  animation-delay: 18ms;
+}
+
+.letter-keys-row[data-tab-glide] .letter-key-grid-row:nth-child(3) {
+  animation-delay: 36ms;
+}
+
+/* 7.4 Figure-Ground Tactile Keycaps */
 .key-btn {
   position: relative;
   container-type: inline-size;
@@ -466,31 +1008,109 @@ textarea {
   min-width: 48px;
   min-height: 48px;
   margin: 0;
-  padding: 1px 8px;
-  border: 1px solid var(--text-color);
-  border-radius: 4px;
-  background: var(--background-color);
+  padding: 2px 8px;
+  border: 1px solid var(--ui-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--ui-key-bg);
+  box-shadow: var(--ui-key-shadow);
+  color: var(--ui-text);
+  cursor: pointer;
   overflow: hidden;
   transition:
-    background 0.12s ease,
-    color 0.12s ease,
-    transform 0.12s ease;
+    background var(--dur-fast) var(--ease-standard),
+    border-color var(--dur-fast) var(--ease-standard),
+    box-shadow var(--dur-normal) var(--ease-out-expo),
+    color var(--dur-fast) var(--ease-standard),
+    opacity 150ms var(--ease-standard),
+    transform 160ms var(--ease-out-expo);
+}
+
+.key-btn:hover,
+.key-btn.is-launching,
+.key-btn.drag-over,
+.key-btn.move-source,
+.key-btn.move-target {
+  will-change: transform;
 }
 
 .key-btn > * {
   pointer-events: none;
 }
 
-.key-btn:hover {
-  background: var(--text-color);
-  color: var(--background-color);
+.key-btn:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
+}
+
+.key-btn.is-configured {
+  border: 1px solid var(--ui-border-subtle);
+  background: var(--ui-key-bg);
+  box-shadow: var(--ui-key-shadow);
+}
+
+.key-btn:hover:not(.drag-over):not(.move-source):not(.move-target),
+.key-btn.is-configured:hover:not(.drag-over):not(.move-source):not(.move-target) {
+  border-color: var(--ui-accent-border);
+  background: var(--ui-key-hover-bg);
+  box-shadow: var(--ui-key-hover-shadow);
+  transform: translateY(-1.5px);
+}
+
+.key-btn:active:not(.drag-over):not(.move-source):not(.move-target),
+.key-btn.is-configured:active:not(.drag-over):not(.move-source):not(.move-target) {
+  background: var(--ui-key-active-bg);
+  box-shadow: var(--ui-key-active-shadow);
+  transform: translateY(0.5px) scale(0.985);
+  transition-duration: 60ms;
+}
+
+.key-btn.is-empty {
+  border: 1px dashed var(--ui-border-empty);
+  background: var(--ui-key-empty-bg);
+  box-shadow: none;
+}
+
+.key-btn.is-empty .key-btn-key {
+  color: var(--ui-text-muted);
+  opacity: 1;
+}
+
+.key-btn.is-empty:hover:not(.drag-over):not(.move-source):not(.move-target) {
+  border-style: solid;
+  border-color: var(--ui-border-strong);
+  background: var(--ui-key-empty-hover-bg);
+  box-shadow: var(--ui-key-shadow);
+  transform: translateY(-1px);
+}
+
+.key-btn.is-empty:active:not(.drag-over):not(.move-source):not(.move-target) {
+  background: var(--ui-key-empty-hover-bg);
+  transform: translateY(0.5px) scale(0.985);
+  transition-duration: 60ms;
+}
+
+.key-btn.is-empty:hover .key-btn-key {
+  opacity: 1;
+  color: var(--ui-accent);
+}
+
+.key-btn.search-match {
+  border-color: var(--ui-accent);
+  box-shadow:
+    0 0 0 2px var(--ui-accent-glow),
+    var(--ui-key-hover-shadow);
+}
+
+.key-btn.is-launching {
+  animation: key-launch-pulse 220ms var(--ease-out-expo);
 }
 
 .key-btn.drag-over {
   border-style: dashed;
-  border-color: #fff;
-  background-color: var(--selected-background-color);
-  transform: scale(1.05);
+  border-color: var(--ui-accent);
+  background: var(--ui-accent-soft);
+  box-shadow: 0 0 0 2px var(--ui-accent-glow);
+  transform: scale(1.03);
 }
 
 body.key-move-active {
@@ -505,19 +1125,7 @@ body.key-move-active {
 }
 
 .key-btn.move-target {
-  outline: 2px solid #0078d4;
-  outline-offset: 2px;
-  transform: scale(1.03);
-}
-
-.num-key-btn.tab-move-source {
-  cursor: grabbing;
-  opacity: 0.72;
-  transform: scale(0.97);
-}
-
-.num-key-btn.tab-move-target {
-  outline: 2px solid #0078d4;
+  outline: 2px solid var(--ui-accent);
   outline-offset: 2px;
   transform: scale(1.03);
 }
@@ -529,16 +1137,35 @@ body.tab-move-active {
 
 .key-btn.hidden {
   visibility: hidden;
+  opacity: 0;
+  transform: scale(0.92);
+  pointer-events: none;
+  transition:
+    opacity 150ms var(--ease-standard),
+    transform 160ms var(--ease-out-expo),
+    visibility 0ms linear 150ms;
 }
 
-/* 7.3 Key Button Content */
+/* 7.5 Keycap Content Slots */
 .key-btn-key {
   position: absolute;
-  top: 3px;
-  left: 3px;
+  top: 6px;
+  left: 7px;
   margin: 0;
-  font-weight: bold;
-  color: var(--text-color);
+  font-family: var(--mono-font-family);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: var(--ui-text-muted);
+  transition:
+    color var(--dur-fast) var(--ease-standard),
+    opacity var(--dur-fast) var(--ease-standard);
+}
+
+.key-btn:hover .key-btn-key {
+  color: var(--ui-accent);
+  opacity: 1;
 }
 
 .key-btn-text {
@@ -550,11 +1177,13 @@ body.tab-move-active {
   text-overflow: clip;
   overflow-wrap: anywhere;
   font-size: var(--key-button-label-font-size);
-  line-height: 1.12;
-  color: var(--text-color);
+  font-weight: 500;
+  line-height: 1.14;
+  color: var(--ui-text);
   transition:
-    font-size 0.18s ease,
-    line-height 0.18s ease;
+    font-size var(--dur-normal) var(--ease-standard),
+    line-height var(--dur-normal) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard);
 }
 
 .key-btn-text-slot {
@@ -571,51 +1200,57 @@ body.tab-move-active {
   opacity: 1;
   transform: translateY(0) scale(1);
   transition:
-    top 0.18s ease,
-    max-height 0.18s ease,
-    opacity 0.14s ease,
-    transform 0.18s ease;
+    top var(--dur-normal) var(--ease-standard),
+    max-height var(--dur-normal) var(--ease-standard),
+    opacity 140ms var(--ease-standard),
+    transform var(--dur-normal) var(--ease-out-expo);
 }
 
 .f-keys-row .key-btn-text-slot {
-  top: calc(66% + 3px);
+  top: 70%;
   bottom: auto;
-  max-height: calc(34% - 9px);
+  max-height: calc(30% - 4px);
 }
 
 .key-btn-icon-slot {
   position: absolute;
-  top: 47%;
+  top: 46%;
   right: 8px;
   left: 8px;
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 48%;
+  height: 46%;
   min-height: 0;
   opacity: 1;
   transform: translateY(-50%);
   transition:
-    top 0.18s ease,
-    height 0.18s ease,
-    opacity 0.14s ease,
-    transform 0.18s ease;
+    top var(--dur-normal) var(--ease-standard),
+    height var(--dur-normal) var(--ease-standard),
+    opacity 140ms var(--ease-standard),
+    transform var(--dur-normal) var(--ease-out-expo);
 }
 
 .f-keys-row .key-btn-icon-slot {
-  top: 47%;
-  height: 44%;
+  top: 38%;
+  height: 42%;
 }
 
 .key-btn-icon {
-  width: clamp(34px, 46cqw, 44px);
-  height: clamp(34px, 46cqw, 44px);
+  width: clamp(32px, 44cqw, 44px);
+  height: clamp(32px, 44cqw, 44px);
   max-height: 100%;
   object-fit: contain;
   margin: 0;
+  filter: drop-shadow(0 2px 4px color-mix(in oklab, #0b101d 14%, transparent));
   transition:
-    width 0.18s ease,
-    height 0.18s ease;
+    width var(--dur-normal) var(--ease-standard),
+    height var(--dur-normal) var(--ease-standard),
+    transform 160ms var(--ease-out-expo);
+}
+
+.key-btn:hover .key-btn-icon {
+  transform: scale(1.06);
 }
 
 .key-btn-icon-slot.content-hidden,
@@ -652,155 +1287,192 @@ body.tab-move-active {
   height: clamp(44px, 62cqw, 72px);
 }
 
-.key-btn:hover .key-btn-key,
-.key-btn:hover .key-btn-text {
-  color: var(--background-color);
-}
-
-/* 7.4 Number Key (Tab Selector) */
+/* 7.6 Number Key (Tab Rail Item) */
 .num-key-btn {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   height: 100%;
+  min-width: 0;
   min-height: 0;
   margin: 0;
-  align-self: end;
-  border-left: none;
-  border-radius: 12px 12px 0 0;
-  position: relative;
+  padding: 0 8px 0 22px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  box-shadow: none;
+  color: var(--ui-text-secondary);
   transform: none;
-}
-
-.num-key-btn:first-child {
-  border-left: 1px solid var(--text-color);
-}
-
-.num-key-btn.selected {
-  background: var(--selected-background-color);
-  border-bottom-color: transparent;
+  transition:
+    color var(--dur-fast) var(--ease-standard),
+    background var(--dur-fast) var(--ease-standard);
 }
 
 .num-key-btn:hover {
+  border-color: transparent;
+  background: color-mix(in oklab, var(--ui-text) 6%, transparent);
+  box-shadow: none;
+  color: var(--ui-text);
   transform: none;
 }
 
-body.custom-style-modern .keyboard-zone {
-  padding: 0;
+.num-key-btn:active {
+  background: color-mix(in oklab, var(--ui-text) 10%, transparent);
+  box-shadow: none;
+  transform: scale(0.98);
 }
 
-body.custom-style-modern .num-keys-row {
-  gap: var(--keyboard-gap);
+.num-key-btn.selected {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ui-text);
 }
 
-body.custom-style-modern .letter-keys-row {
-  padding: var(--keyboard-gap) 0 0;
+.num-key-btn.selected:hover {
+  background: transparent;
+  box-shadow: none;
 }
 
-body.custom-style-modern .letter-keys-row.rows-hidden {
-  padding: 0;
-}
-
-body.custom-style-modern .num-key-btn {
-  border-left: 1px solid var(--text-color);
-  border-bottom-color: transparent;
-  overflow: visible;
-}
-
-body.custom-style-modern .num-key-btn.selected {
-  border-bottom-color: transparent;
-  z-index: 2;
-}
-
-body.custom-style-modern .num-key-btn.selected::after {
-  content: '';
-  position: absolute;
-  right: 0;
-  bottom: -1px;
-  left: 0;
-  height: 2px;
-  background: var(--selected-background-color);
-  pointer-events: none;
-}
-
-.num-key-number,
-.num-key-label {
-  color: var(--text-color);
+.num-keys-row:not(:has(.tab-active-indicator)) .num-key-btn.selected {
+  background: var(--ui-pill-bg);
+  box-shadow: var(--ui-pill-shadow);
 }
 
 .num-key-number {
   position: absolute;
   top: 50%;
-  left: 3px;
+  left: 7px;
   flex: 0 0 auto;
-  font-weight: bold;
+  font-family: var(--mono-font-family);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ui-text-muted);
   transform: translateY(-50%);
+  transition: color var(--dur-fast) var(--ease-standard);
+}
+
+.num-key-btn:hover .num-key-number,
+.num-key-btn.selected .num-key-number {
+  color: var(--ui-accent);
 }
 
 .num-key-label {
   flex: 0 1 auto;
   min-width: 0;
-  max-width: calc(100% - 32px);
-  max-height: 1.2em;
+  max-width: calc(100% - 8px);
+  max-height: 1.25em;
   overflow: hidden;
+  text-overflow: ellipsis;
   text-align: center;
   white-space: nowrap;
+  color: var(--ui-text-secondary);
   font-size: var(--tab-button-label-font-size);
+  font-weight: 500;
+  transition: color var(--dur-fast) var(--ease-standard);
+}
+
+.num-key-btn:hover .num-key-label,
+.num-key-btn.selected .num-key-label {
+  color: var(--ui-text);
+}
+
+.num-key-btn.selected .num-key-label {
+  font-weight: 600;
+  transform: translateY(-1px);
+}
+
+.num-key-btn:not(:has(.num-key-label)) {
+  padding: 0;
+}
+
+.num-key-btn:not(:has(.num-key-label)) .num-key-number {
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.num-key-btn.tab-move-source {
+  cursor: grabbing;
+  opacity: 0.72;
+  transform: scale(0.97);
+}
+
+.num-key-btn.tab-move-target {
+  background: var(--ui-accent-soft);
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 1px;
+  transform: scale(1.03);
 }
 
 /* ============================================
-   8. Modal
+   8. Modals & Dialogs
    ============================================ */
 .modal-overlay {
   position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
+  inset: 0;
   z-index: 2000;
   display: flex;
   justify-content: center;
   align-items: center;
-  background-color: rgba(0, 0, 0, 0.5);
+  padding: 16px;
+  background: var(--ui-overlay-bg);
+  backdrop-filter: blur(8px);
+  animation: overlay-fade-in 160ms var(--ease-standard) both;
 }
 
 .modal-content {
-  width: 400px;
+  width: 444px;
+  max-width: calc(100vw - 32px);
   max-height: 90vh;
   overflow-y: auto;
-  padding: 20px 30px;
-  border: 1px solid var(--text-color);
-  border-radius: 8px;
-  background-color: var(--background-color);
-  color: var(--text-color);
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+  padding: 20px 22px 18px;
+  border: 1px solid var(--ui-border-subtle);
+  border-radius: var(--radius-xl);
+  background: var(--ui-surface-elevated);
+  color: var(--ui-text);
+  box-shadow: var(--ui-modal-shadow);
+  animation: modal-spring-in 210ms var(--ease-out-expo) both;
 }
 
 .modal-content h2 {
-  margin-top: 0;
+  margin: 0 0 14px;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
   text-align: center;
+  color: var(--ui-text);
 }
 
 .modal-section {
-  margin: 18px 0 10px;
+  margin: 12px 0 8px;
+  padding-top: 11px;
+  border-top: 1px solid var(--ui-border-subtle);
 }
 
 .modal-section:first-of-type {
   margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
 }
 
 .modal-section h3 {
-  margin: 0;
-  font-size: 1em;
-  color: var(--text-color);
+  margin: 0 0 8px;
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ui-text-muted);
 }
 
-/* 8.1 Modal Row */
+/* 8.1 Modal Rows & Form Controls */
 .modal-row {
   display: flex;
   align-items: center;
-  margin-bottom: 15px;
+  gap: 10px;
+  margin-bottom: 10px;
 }
 
 .modal-row-quick-select {
@@ -822,8 +1494,11 @@ body.custom-style-modern .num-key-btn.selected::after {
 
 .modal-row > label,
 .modal-row-label-spacer {
-  flex-basis: 150px;
+  flex-basis: 132px;
   flex-shrink: 0;
+  color: var(--ui-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .modal-field {
@@ -837,7 +1512,7 @@ body.custom-style-modern .num-key-btn.selected::after {
 }
 
 .modal-row-font > label {
-  padding-top: 6px;
+  padding-top: 7px;
 }
 
 .modal-row-font select {
@@ -847,30 +1522,44 @@ body.custom-style-modern .num-key-btn.selected::after {
 .modal-field-status {
   display: block;
   margin-top: 5px;
-  color: color-mix(in srgb, var(--text-color) 72%, transparent);
+  color: var(--ui-text-muted);
   font-size: 12px;
 }
 
 .modal-field-status.error {
-  color: #c42b1c;
+  color: var(--ui-danger);
 }
 
 .modal-row input[type='text'],
 .modal-row textarea,
 .modal-row select {
   flex-grow: 1;
-  padding: 5px 8px;
-  border: 1px solid var(--text-color);
-  border-radius: 4px;
-  background-color: var(--background-color);
-  color: var(--text-color);
-  font-size: 14px;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font-size: 13px;
   font-family: inherit;
+  transition:
+    border-color var(--dur-fast) var(--ease-standard),
+    box-shadow var(--dur-fast) var(--ease-standard),
+    background var(--dur-fast) var(--ease-standard);
+}
+
+.modal-row input[type='text']:focus,
+.modal-row textarea:focus,
+.modal-row select:focus {
+  outline: none;
+  border-color: var(--ui-accent);
+  background: var(--ui-surface-elevated);
+  box-shadow: 0 0 0 3px var(--ui-accent-soft);
 }
 
 .modal-row textarea {
   resize: vertical;
-  min-height: 60px;
+  min-height: 64px;
 }
 
 .path-picker {
@@ -921,65 +1610,439 @@ body.custom-style-modern .num-key-btn.selected::after {
 .app-picker-dropdown {
   left: 0;
   right: 0;
+  max-height: 220px;
+  overflow-y: auto;
 }
 
-.modal-row input[type='checkbox'] {
-  margin-left: 0;
-  margin-right: 10px;
-}
-
-.modal-row-highlight {
-  margin-top: 10px;
-  padding: 10px;
-  border-radius: 4px;
-  background-color: var(--selected-background-color);
-}
-
-/* 8.2 Modifier Keys */
-.modifier-keys {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px 15px;
-}
-
-.modifier-keys label {
-  display: flex;
-  align-items: center;
-  gap: 5px;
+.modal-row input[type='checkbox'],
+.modal-row input[type='radio'] {
+  width: 15px;
+  height: 15px;
+  margin: 0 8px 0 0;
+  accent-color: var(--ui-accent);
   cursor: pointer;
 }
 
-/* 8.3 Modal Actions */
+.modal-row-toggle {
+  padding: 4px 6px;
+  margin-inline: -6px;
+  border-radius: var(--radius-sm);
+  transition: background var(--dur-fast) var(--ease-standard);
+}
+
+.modal-row-toggle:hover {
+  background: var(--ui-dock-bg);
+}
+
+.modal-row-highlight {
+  margin-top: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--ui-accent-border);
+  border-radius: var(--radius-md);
+  background: var(--ui-accent-soft);
+}
+
+/* 8.2 Shared Modal Presentation Components */
+.modal-inline-hint {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ui-text-muted);
+}
+
+.modal-row .modal-inline-hint {
+  margin: 0 0 0 10px;
+}
+
+.modal-info-card {
+  padding: 12px 14px;
+  border: 1px solid var(--ui-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--ui-surface);
+}
+
+.modal-info-card .modal-row:last-child {
+  margin-bottom: 0;
+}
+
+.modal-description-card {
+  margin-top: 12px;
+  padding: 11px 13px;
+  border: 1px solid var(--ui-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--ui-dock-bg);
+  color: var(--ui-text-secondary);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.modal-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 18px;
+  text-align: center;
+}
+
+.modal-hero-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border: 1px solid var(--ui-border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--ui-key-bg);
+  box-shadow: var(--ui-key-shadow);
+  color: var(--ui-text);
+}
+
+.modal-hero-title {
+  margin: 2px 0 0;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ui-text);
+}
+
+.modal-hero-version {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border: 1px solid var(--ui-accent-border);
+  border-radius: var(--radius-pill);
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
+  font-family: var(--mono-font-family);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+/* 8.3 Hotkey Recording & Keycap Badges */
+.hotkey-record-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-grow: 1;
+  min-width: 0;
+}
+
+.modal-row input.hotkey-record-input,
+.hotkey-record-input {
+  width: 100%;
+  padding: 8px 34px;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font-family: var(--mono-font-family);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) var(--ease-standard),
+    background var(--dur-fast) var(--ease-standard),
+    box-shadow var(--dur-fast) var(--ease-standard);
+}
+
+.modal-row input.hotkey-record-input.is-recording,
+.modal-row input.hotkey-record-input.is-recording:focus,
+.hotkey-record-input.is-recording {
+  border-color: var(--ui-accent);
+  background: var(--ui-accent-soft);
+  box-shadow: 0 0 0 3px var(--ui-accent-glow);
+}
+
+.hotkey-record-dot {
+  position: absolute;
+  right: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ui-danger);
+  pointer-events: none;
+  animation: record-pulse 1.15s ease-in-out infinite;
+}
+
+.hotkey-badge,
+.edit-tab-key-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--radius-xs);
+  background: var(--ui-key-bg);
+  box-shadow: var(--ui-key-shadow);
+  color: var(--ui-text);
+  font-family: var(--mono-font-family);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1;
+}
+
+/* 8.4 Modifier Keys */
+.modifier-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 11px;
+}
+
+.modifier-keys label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  color: var(--ui-text);
+  font-size: 13px;
+}
+
+/* 8.5 Modal Actions & Buttons */
 .modal-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 10px;
-  margin-top: 25px;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ui-border-subtle);
 }
 
 .file-picker-actions button,
 .path-picker button,
-.modal-actions button {
-  border: 1px solid var(--text-color);
-  border-radius: 4px;
-  padding: 8px 16px;
-  background-color: var(--background-color);
-  color: var(--text-color);
-  font-size: 14px;
+.modal-actions button,
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font-size: 13px;
+  font-weight: 500;
   cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-standard),
+    border-color var(--dur-fast) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard),
+    box-shadow var(--dur-fast) var(--ease-standard),
+    transform var(--dur-fast) var(--ease-standard);
 }
 
 .file-picker-actions button:hover,
 .path-picker button:hover,
-.modal-actions button:hover {
-  background: var(--text-color);
-  color: var(--background-color);
+.modal-actions button:hover,
+.btn-secondary:hover {
+  border-color: var(--ui-accent-border);
+  background: var(--ui-accent-soft);
+  color: var(--ui-text);
+}
+
+.file-picker-actions button:active,
+.path-picker button:active,
+.modal-actions button:active,
+.btn-secondary:active {
+  transform: scale(0.98);
+}
+
+.modal-actions button.btn-primary,
+.btn-primary {
+  border: 1px solid transparent;
+  background: var(--ui-accent-bg);
+  color: var(--ui-accent-fg);
+  font-weight: 600;
+  box-shadow: 0 2px 8px -2px var(--ui-accent-glow);
+}
+
+.modal-actions button.btn-primary:hover,
+.btn-primary:hover {
+  border-color: transparent;
+  background: var(--ui-accent-hover);
+  color: var(--ui-accent-fg);
+  box-shadow: 0 4px 14px -3px var(--ui-accent-glow);
 }
 
 .file-picker-actions button:disabled,
 .path-picker button:disabled,
-.modal-actions button:disabled {
-  opacity: 0.5;
+.modal-actions button:disabled,
+.btn-primary:disabled,
+.btn-secondary:disabled {
+  opacity: 0.48;
   cursor: not-allowed;
   pointer-events: none;
+}
+
+/* ============================================
+   9. Motion Keyframes & Reduced Motion
+   ============================================ */
+@keyframes stage-summon {
+  0% {
+    opacity: 0.74;
+    transform: translate3d(0, 4px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes tab-glide-right-0 {
+  0% {
+    opacity: 0.68;
+    transform: translateX(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes tab-glide-right-1 {
+  0% {
+    opacity: 0.68;
+    transform: translateX(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes tab-glide-left-0 {
+  0% {
+    opacity: 0.68;
+    transform: translateX(-14px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes tab-glide-left-1 {
+  0% {
+    opacity: 0.68;
+    transform: translateX(-14px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes key-launch-pulse {
+  0% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 var(--ui-accent-glow);
+  }
+  50% {
+    transform: scale(1.02);
+    box-shadow: 0 0 0 6px var(--ui-accent-glow);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: var(--ui-key-shadow);
+  }
+}
+
+@keyframes popover-spring-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes submenu-spring-in {
+  0% {
+    opacity: 0;
+    transform: translateX(-6px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes overlay-fade-in {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes modal-spring-in {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.965);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes record-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.84);
+  }
+}
+
+@keyframes brand-breathe {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scale(0.98);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .key-btn:hover,
+  .key-btn:active,
+  .key-btn.is-configured:hover,
+  .key-btn.is-configured:active,
+  .key-btn.is-empty:hover,
+  .key-btn.is-empty:active,
+  .key-btn:hover .key-btn-icon,
+  .window-control:active,
+  .modal-actions button:active,
+  .file-picker-actions button:active,
+  .path-picker button:active,
+  .btn-primary:active,
+  .btn-secondary:active,
+  .num-key-btn:active {
+    transform: none !important;
+  }
 }

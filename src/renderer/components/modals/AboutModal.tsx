@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { APP_NAME } from '../../../shared/constants';
 import { useDispatch } from '../../state/store';
+import { BrandMark } from '../common/Icons';
 import { Modal } from '../common/Modal';
 
 interface AppInfo {
@@ -24,62 +25,50 @@ export function AboutModal(): ReactElement {
   return (
     <Modal title={t('modals.about.titleWithApp', { appName: APP_NAME })} width={350}>
       {appInfo ? (
-        <div>
-          <div className="modal-row">
-            <label>{t('modals.about.application')}:</label>
-            <span>{appInfo.name}</span>
+        <>
+          <div className="modal-hero">
+            <div className="modal-hero-badge">
+              <BrandMark size={38} />
+            </div>
+            <div className="modal-hero-title">{appInfo.name}</div>
+            <span className="modal-hero-version">v{appInfo.version}</span>
           </div>
 
-          <div className="modal-row">
-            <label>{t('modals.about.version')}:</label>
-            <span>{appInfo.version}</span>
-          </div>
+          <div className="modal-info-card">
+            <div className="modal-row">
+              <label>{t('modals.about.application')}:</label>
+              <span>{appInfo.name}</span>
+            </div>
 
-          <div className="modal-row">
-            <label>{t('modals.about.gitCommit')}:</label>
-            <span
-              style={{
-                fontFamily: 'monospace',
-                fontSize: '0.9em',
-                backgroundColor: 'var(--selected-background-color)',
-                padding: '2px 6px',
-                borderRadius: '3px',
-              }}
-            >
-              {appInfo.gitCommitId}
-            </span>
+            <div className="modal-row">
+              <label>{t('modals.about.version')}:</label>
+              <span>{appInfo.version}</span>
+            </div>
+
+            <div className="modal-row">
+              <label>{t('modals.about.gitCommit')}:</label>
+              {appInfo.gitCommitId ? (
+                <span className="hotkey-badge">{appInfo.gitCommitId}</span>
+              ) : (
+                <span>—</span>
+              )}
+            </div>
           </div>
-        </div>
+        </>
       ) : (
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            height: '100%',
-            fontSize: '1.2em',
-            color: 'var(--text-color)',
-          }}
-        >
-          {t('modals.common.loading')}
-        </div>
+        <div className="modal-info-card">{t('modals.common.loading')}</div>
       )}
 
-      <div
-        style={{
-          margin: '20px 0',
-          padding: '10px',
-          backgroundColor: 'var(--selected-background-color)',
-          borderRadius: '4px',
-          fontSize: '0.9em',
-          lineHeight: '1.5',
-        }}
-      >
+      <div className="modal-description-card">
         <p style={{ margin: 0 }}>{t('modals.about.description')}</p>
       </div>
 
       <div className="modal-actions">
-        <button onClick={() => dispatch({ type: 'CLOSE_MODAL' })}>
+        <button
+          type="button"
+          className="btn-primary"
+          onClick={() => dispatch({ type: 'CLOSE_MODAL' })}
+        >
           {t('modals.common.close')}
         </button>
       </div>

@@ -44,31 +44,29 @@ describe('compact hidden row layout contract', () => {
     );
   });
 
-  it('keeps legacy tab and letter-key spacing outside the modern style scope', () => {
+  it('preserves sculpted keyboard zone proportions, pill tab rail height, and staggered letter rows', () => {
     const css = readProjectFile('src', 'renderer', 'styles', 'global.css');
 
     expect(css).toContain(`.keyboard-zone {
   display: grid;
   grid-template-rows: minmax(48px, 0.6fr) minmax(0, 3fr);
-  gap: var(--keyboard-gap);
+  row-gap: var(--keyboard-zone-gap);
+  column-gap: var(--keyboard-gap);
   height: 100%;
-  padding: 0 20px 20px;`);
+  padding: 4px 4px 0;`);
     expect(css).toContain(`.num-keys-row {
-  height: 40px;
-  gap: 0;`);
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 4px;
+  height: 40px;`);
     expect(css).toContain(`.letter-keys-row {
+  display: grid;
   grid-template-columns: 1fr;
   grid-template-rows: repeat(3, 1fr);
   gap: var(--keyboard-gap);
   padding: 12px;`);
-    expect(css).toContain(`body.custom-style-modern .keyboard-zone {
-  padding: 0;
-}`);
-    expect(css).toContain(`body.custom-style-modern .num-keys-row {
-  gap: var(--keyboard-gap);
-}`);
-    expect(css).toContain(`body.custom-style-modern .letter-keys-row {
-  padding: var(--keyboard-gap) 0 0;
-}`);
+    expect(css).toContain('--kb-stagger: clamp(0px, calc((100cqw - 540px) * 0.036), 14px);');
+    expect(css).toContain('.tab-active-indicator {');
   });
 });
