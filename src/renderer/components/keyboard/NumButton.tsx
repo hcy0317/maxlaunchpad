@@ -29,7 +29,6 @@ export const NumButton = React.memo(function NumButton({
 
   return (
     <button
-      type="button"
       className={`key-btn num-key-btn ${isSelected ? 'selected' : ''} ${
         isMoveSource ? 'tab-move-source' : ''
       } ${isHidden ? 'hidden' : ''}`}

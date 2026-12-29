@@ -32,9 +32,6 @@ export function EditTabModal({ tabId }: EditTabModalProps) {
     <Modal title={t('modals.editTab.titleWithTab', { tabId })} width={400}>
       <div className="modal-row">
         <label>{t('modals.editTab.tabLabel')}</label>
-        <span className="edit-tab-key-badge" aria-hidden="true">
-          {tabId}
-        </span>
         <input
           type="text"
           value={label}
@@ -46,14 +43,8 @@ export function EditTabModal({ tabId }: EditTabModalProps) {
       </div>
 
       <div className="modal-actions">
-        <button type="button" className="btn-primary" onClick={handleSave}>
-          {t('modals.common.save')}
-        </button>
-        <button
-          type="button"
-          className="btn-secondary"
-          onClick={() => dispatch({ type: 'CLOSE_MODAL' })}
-        >
+        <button onClick={handleSave}>{t('modals.common.save')}</button>
+        <button onClick={() => dispatch({ type: 'CLOSE_MODAL' })}>
           {t('modals.common.cancel')}
         </button>
       </div>

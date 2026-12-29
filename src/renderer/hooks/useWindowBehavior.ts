@@ -25,8 +25,6 @@ export function useWindowBehavior() {
   // Handle activeTabOnShow when window is shown
   useEffect(() => {
     let frame = 0;
-    let revealTimer: ReturnType<typeof setTimeout> | undefined;
-
     const unsubscribe = window.electronAPI.onWindowShown((traceId) => {
       const settings = settingsRef.current;
       if (settings) {
@@ -44,30 +42,10 @@ export function useWindowBehavior() {
           });
         });
       }
-
-      const container = document.querySelector<HTMLElement>('.app-container');
-      if (container) {
-        if (revealTimer !== undefined) {
-          clearTimeout(revealTimer);
-          revealTimer = undefined;
-        }
-        if (container.getAttribute('data-window-reveal') === 'entering') {
-          container.removeAttribute('data-window-reveal');
-          void container.offsetWidth;
-        }
-        container.setAttribute('data-window-reveal', 'entering');
-        revealTimer = setTimeout(() => {
-          revealTimer = undefined;
-          container.removeAttribute('data-window-reveal');
-        }, 220);
-      }
     });
     return () => {
       unsubscribe();
       cancelAnimationFrame(frame);
-      if (revealTimer !== undefined) {
-        clearTimeout(revealTimer);
-      }
     };
   }, [dispatch]);
 

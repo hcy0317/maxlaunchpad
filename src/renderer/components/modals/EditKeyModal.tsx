@@ -187,7 +187,9 @@ export function EditKeyModal({ keyConfig }: EditKeyModalProps) {
             checked={runAsAdmin}
             onChange={(e) => setRunAsAdmin(e.target.checked)}
           />
-          <span className="modal-inline-hint">{t('modals.editKey.runAsAdminWarning')}</span>
+          <span style={{ opacity: 0.5, fontSize: '12px', marginLeft: '8px' }}>
+            {t('modals.editKey.runAsAdminWarning')}
+          </span>
         </div>
       )}
 
@@ -221,19 +223,10 @@ export function EditKeyModal({ keyConfig }: EditKeyModalProps) {
       </div>
 
       <div className="modal-actions">
-        <button
-          type="button"
-          className="btn-primary"
-          onClick={handleSave}
-          disabled={!label.trim() || !filePath.trim()}
-        >
+        <button onClick={handleSave} disabled={!label.trim() || !filePath.trim()}>
           {t('modals.common.save')}
         </button>
-        <button
-          type="button"
-          className="btn-secondary"
-          onClick={() => dispatch({ type: 'CLOSE_MODAL' })}
-        >
+        <button onClick={() => dispatch({ type: 'CLOSE_MODAL' })}>
           {t('modals.common.cancel')}
         </button>
       </div>

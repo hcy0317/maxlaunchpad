@@ -28,12 +28,12 @@ describe('keyboard label sizing contract', () => {
 
     expect(css).toContain(`.key-btn-key {
   position: absolute;
-  top: 6px;
-  left: 7px;`);
+  top: 3px;
+  left: 3px;`);
     expect(css).toContain(`.num-key-number {
   position: absolute;
   top: 50%;
-  left: 7px;`);
+  left: 3px;`);
     expect(css).toContain('transform: translateY(-50%);');
   });
 

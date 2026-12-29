@@ -1,5 +1,5 @@
 import type { ComponentProps, ReactElement, ReactNode } from 'react';
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { memo, useCallback, useMemo } from 'react';
 
 import { FUNCTION_KEYS, LETTER_KEYS_LAYOUT, NUM_KEYS } from '../../../shared/constants';
 import type { HideElements, KeyboardProfile, KeyConfig } from '../../../shared/types';
@@ -66,124 +66,11 @@ const KeyboardGrid = memo(function KeyboardGrid({
   children,
 }: KeyboardGridProps) {
   const dispatch = useDispatch();
-  const zoneRef = useRef<HTMLDivElement>(null);
-  const numRowRef = useRef<HTMLDivElement>(null);
-  const letterRowRef = useRef<HTMLDivElement>(null);
-  const indicatorRef = useRef<HTMLDivElement>(null);
-  const indicatorReadyRef = useRef(false);
-  const prevTabIdRef = useRef(activeTabId);
-  const glideParityRef = useRef<0 | 1>(0);
-
   const matches = useMemo(
     () => selectMatchingKeys(profile.keys, searchQuery),
     [profile.keys, searchQuery],
   );
-  const isSearching = searchQuery.trim().length > 0;
   const hideEmpty = hideElements.emptyButtons && !isDragDropMode;
-
-  useLayoutEffect(() => {
-    const numRowEl = numRowRef.current;
-    const indicatorEl = indicatorRef.current;
-    if (!numRowEl || !indicatorEl) return;
-
-    const updateIndicator = () => {
-      const activeBtn = numRowEl.querySelector<HTMLElement>(`[data-tab-id="${activeTabId}"]`);
-      if (activeBtn) {
-        indicatorEl.style.setProperty('--tab-pill-x', `${activeBtn.offsetLeft}px`);
-        indicatorEl.style.setProperty('--tab-pill-w', `${activeBtn.offsetWidth}px`);
-      }
-      indicatorEl.style.setProperty(
-        '--tab-pill-opacity',
-        activeBtn && !activeBtn.classList.contains('hidden') ? '1' : '0',
-      );
-    };
-
-    updateIndicator();
-
-    let observer: ResizeObserver | undefined;
-    if (typeof ResizeObserver !== 'undefined') {
-      observer = new ResizeObserver(updateIndicator);
-      observer.observe(numRowEl);
-    }
-
-    let rafId: number | undefined;
-    if (!indicatorReadyRef.current) {
-      indicatorEl.dataset.ready = 'false';
-      rafId = window.requestAnimationFrame(() => {
-        indicatorReadyRef.current = true;
-        if (indicatorRef.current) {
-          indicatorRef.current.dataset.ready = 'true';
-        }
-      });
-    }
-
-    return () => {
-      observer?.disconnect();
-      if (rafId !== undefined) {
-        window.cancelAnimationFrame(rafId);
-      }
-    };
-  }, [activeTabId, searchQuery, matches, profile.tabs]);
-
-  useLayoutEffect(() => {
-    const prevTabId = prevTabIdRef.current;
-    if (prevTabId === activeTabId) return;
-    prevTabIdRef.current = activeTabId;
-    const prevIndex = NUM_KEYS.indexOf(prevTabId as (typeof NUM_KEYS)[number]);
-    const nextIndex = NUM_KEYS.indexOf(activeTabId as (typeof NUM_KEYS)[number]);
-    const direction = nextIndex > prevIndex ? 'right' : 'left';
-    const nextParity: 0 | 1 = glideParityRef.current === 0 ? 1 : 0;
-    glideParityRef.current = nextParity;
-    const letterRowEl = letterRowRef.current;
-    if (!letterRowEl) return;
-    letterRowEl.dataset.tabGlide = `${direction}-${nextParity}`;
-    const timerId = window.setTimeout(() => {
-      if (letterRowRef.current) {
-        delete letterRowRef.current.dataset.tabGlide;
-      }
-    }, 260);
-    return () => {
-      window.clearTimeout(timerId);
-    };
-  }, [activeTabId]);
-
-  useEffect(() => {
-    const activeTimers = new Map<HTMLElement, number>();
-
-    const handleKeyLaunch = (event: Event) => {
-      const detail = (event as CustomEvent<{ tabId?: string; keyId?: string }>).detail;
-      if (!detail?.tabId || !detail?.keyId) return;
-      const zoneEl = zoneRef.current;
-      if (!zoneEl) return;
-      const keyEl = Array.from(zoneEl.querySelectorAll<HTMLElement>('.key-btn[data-key-id]')).find(
-        (el) => el.dataset.tabId === detail.tabId && el.dataset.keyId === detail.keyId,
-      );
-      if (!keyEl) return;
-      const prevTimer = activeTimers.get(keyEl);
-      if (prevTimer !== undefined) {
-        window.clearTimeout(prevTimer);
-      }
-      keyEl.classList.remove('is-launching');
-      void keyEl.offsetWidth;
-      keyEl.classList.add('is-launching');
-      const timerId = window.setTimeout(() => {
-        activeTimers.delete(keyEl);
-        keyEl.classList.remove('is-launching');
-      }, 240);
-      activeTimers.set(keyEl, timerId);
-    };
-
-    window.addEventListener('ml:key-launch', handleKeyLaunch);
-    return () => {
-      window.removeEventListener('ml:key-launch', handleKeyLaunch);
-      activeTimers.forEach((timerId, el) => {
-        window.clearTimeout(timerId);
-        el.classList.remove('is-launching');
-      });
-      activeTimers.clear();
-    };
-  }, []);
-
   const handleTabClick = useCallback(
     (tabId: string) => dispatch({ type: 'SET_ACTIVE_TAB', tabId }),
     [dispatch],
@@ -211,15 +98,13 @@ const KeyboardGrid = memo(function KeyboardGrid({
   function renderKey(tabId: string, keyId: string) {
     const keyConfig = selectKeyConfig(profile.keys, tabId, keyId);
     const filteredOut = matches !== null && !matches.get(tabId)?.has(keyId);
-    const isHidden = filteredOut || (hideEmpty && !keyConfig?.filePath);
     return (
       <KeyButton
         key={keyId}
         keyId={keyId}
         tabId={tabId}
         keyConfig={keyConfig}
-        isHidden={isHidden}
-        isSearchMatch={isSearching && !isHidden}
+        isHidden={filteredOut || (hideEmpty && !keyConfig?.filePath)}
         hideIcon={hideElements.buttonIcons}
         hideText={hideElements.buttonText}
         onClick={onLaunch}
@@ -238,10 +123,7 @@ const KeyboardGrid = memo(function KeyboardGrid({
       : '';
 
   return (
-    <div
-      ref={zoneRef}
-      className={`keyboard-zone${hideElements.rowF ? ' f-row-hidden' : ''}${compactClass}`}
-    >
+    <div className={`keyboard-zone${hideElements.rowF ? ' f-row-hidden' : ''}${compactClass}`}>
       {!hideElements.rowF && (
         <div className="keyboard-row f-keys-row" data-layout-row="rowF">
           {FUNCTION_KEYS.map((keyId) => renderKey('F', keyId))}
@@ -250,8 +132,7 @@ const KeyboardGrid = memo(function KeyboardGrid({
       <div
         className={`tabbed-keyboard-panel${visibleRowCount === 0 ? ' letter-rows-hidden' : ''}${compactClass}`}
       >
-        <div className="keyboard-row num-keys-row" ref={numRowRef}>
-          <div className="tab-active-indicator" aria-hidden="true" ref={indicatorRef} />
+        <div className="keyboard-row num-keys-row">
           {NUM_KEYS.map((keyId) => (
             <NumButton
               key={keyId}
@@ -266,7 +147,6 @@ const KeyboardGrid = memo(function KeyboardGrid({
           ))}
         </div>
         <div
-          ref={letterRowRef}
           className={`keyboard-row letter-keys-row${visibleRowCount === 0 ? ' rows-hidden' : ''}${compactClass}`}
         >
           {visibleLetterRows.map((row) => (

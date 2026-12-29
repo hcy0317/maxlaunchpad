@@ -20,7 +20,6 @@ interface KeyButtonProps {
     key: KeyConfig | undefined,
   ) => void;
   isHidden?: boolean;
-  isSearchMatch?: boolean;
   hideIcon?: boolean;
   hideText?: boolean;
   onMoveKey?: (source: KeyMoveLocation, target: KeyMoveLocation) => void;
@@ -34,7 +33,6 @@ export const KeyButton = React.memo(function KeyButton({
   onClick,
   onContextMenu,
   isHidden,
-  isSearchMatch,
   hideIcon,
   hideText,
   onMoveKey,
@@ -43,7 +41,6 @@ export const KeyButton = React.memo(function KeyButton({
   const dispatch = useDispatch();
   const [isDragOver, setIsDragOver] = useState(false);
   const filePath = keyConfig?.filePath;
-  const isConfigured = Boolean(filePath);
   const { isMoveSource, handlePointerDown, consumeMoveClick } = useLongPressMove({
     kind: 'key',
     source: { tabId, keyId },
@@ -59,8 +56,6 @@ export const KeyButton = React.memo(function KeyButton({
 
   const className = [
     'key-btn',
-    isConfigured ? 'is-configured' : 'is-empty',
-    isSearchMatch ? 'search-match' : '',
     isDragOver ? 'drag-over' : '',
     isMoveSource ? 'move-source' : '',
     isHidden ? 'hidden' : '',
@@ -128,10 +123,7 @@ export const KeyButton = React.memo(function KeyButton({
 
   const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
     if (consumeMoveClick(e) || e.detail > 1) return;
-    if (keyConfig?.filePath) {
-      onClick(keyConfig);
-      window.dispatchEvent(new CustomEvent('ml:key-launch', { detail: { tabId, keyId } }));
-    }
+    if (keyConfig?.filePath) onClick(keyConfig);
   };
 
   const handleDoubleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
@@ -142,7 +134,6 @@ export const KeyButton = React.memo(function KeyButton({
 
   return (
     <button
-      type="button"
       className={className}
       title={tooltip}
       data-key-id={keyId}
