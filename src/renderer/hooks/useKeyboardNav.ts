@@ -87,7 +87,12 @@ export function useKeyboardNav() {
     }
     const tabId = isFunctionKey ? 'F' : state.ui.activeTabId;
     const keyConfig = selectKeyConfig(state.profile?.keys, tabId, keyId);
-    if (keyConfig) void launchProgram(keyConfig);
+    if (keyConfig) {
+      if (keyConfig.filePath) {
+        window.dispatchEvent(new CustomEvent('ml:key-launch', { detail: { tabId, keyId } }));
+      }
+      void launchProgram(keyConfig);
+    }
   });
 
   const handleWheel = useEffectEvent((e: WheelEvent) => {

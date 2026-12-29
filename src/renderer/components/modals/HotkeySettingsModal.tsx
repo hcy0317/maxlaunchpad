@@ -15,6 +15,7 @@ import type { MenuRevealKey } from '../../../shared/types';
 import { normalizeModifiers } from '../../../shared/utils';
 import { IS_LINUX, IS_MAC } from '../../platform';
 import { useAppState, useDispatch } from '../../state/store';
+import { RecordDotIcon } from '../common/Icons';
 import { Modal } from '../common/Modal';
 
 export function HotkeySettingsModal(): ReactElement {
@@ -153,24 +154,19 @@ export function HotkeySettingsModal(): ReactElement {
 
       <div className="modal-row">
         <label>{t('modals.hotkeySettings.key')}:</label>
-        <input
-          type="text"
-          value={isRecording ? t('modals.hotkeySettings.pressAKey') : mainKey}
-          onFocus={() => setIsRecording(true)}
-          onBlur={() => setIsRecording(false)}
-          onKeyDown={handleKeyDown}
-          readOnly
-          placeholder={t('modals.hotkeySettings.clickToRecord')}
-          style={
-            isRecording
-              ? {
-                  backgroundColor: 'var(--selected-background-color)',
-                  borderColor: '#1976d2',
-                  outline: 'none',
-                }
-              : undefined
-          }
-        />
+        <div className="hotkey-record-wrapper">
+          <input
+            type="text"
+            className={`hotkey-record-input${isRecording ? ' is-recording' : ''}`}
+            value={isRecording ? t('modals.hotkeySettings.pressAKey') : mainKey}
+            onFocus={() => setIsRecording(true)}
+            onBlur={() => setIsRecording(false)}
+            onKeyDown={handleKeyDown}
+            readOnly
+            placeholder={t('modals.hotkeySettings.clickToRecord')}
+          />
+          {isRecording && <RecordDotIcon className="hotkey-record-dot" size={10} />}
+        </div>
       </div>
 
       <div className="modal-row">
@@ -189,9 +185,7 @@ export function HotkeySettingsModal(): ReactElement {
         <span style={{ fontWeight: 'bold' }}>
           {t('modals.hotkeySettings.currentLaunchpadHotkey')}
         </span>
-        <span style={{ fontFamily: 'monospace', fontSize: '1.1em' }}>
-          {launchpadHotkeyText}
-        </span>
+        <span className="hotkey-badge">{launchpadHotkeyText}</span>
       </div>
 
       <div className="modal-section">
@@ -220,15 +214,10 @@ export function HotkeySettingsModal(): ReactElement {
         <span style={{ fontWeight: 'bold' }}>
           {t('modals.hotkeySettings.currentMenuRevealKey')}
         </span>
-        <span style={{ fontFamily: 'monospace', fontSize: '1.1em' }}>
-          {formatModifierLabel(menuRevealKey)}
-        </span>
+        <span className="hotkey-badge">{formatModifierLabel(menuRevealKey)}</span>
       </div>
 
-      <div
-        className="modal-row-highlight"
-        style={{ marginTop: '1em', fontSize: '0.85em', lineHeight: '1.5' }}
-      >
+      <div className="modal-description-card">
         <p style={{ margin: 0 }}>
           {t('modals.hotkeySettings.recommendation')}
           {IS_LINUX && (
@@ -240,7 +229,11 @@ export function HotkeySettingsModal(): ReactElement {
       </div>
 
       <div className="modal-actions">
-        <button onClick={() => dispatch({ type: 'CLOSE_MODAL' })}>
+        <button
+          type="button"
+          className="btn-primary"
+          onClick={() => dispatch({ type: 'CLOSE_MODAL' })}
+        >
           {t('modals.common.close')}
         </button>
       </div>

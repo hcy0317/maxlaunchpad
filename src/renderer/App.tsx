@@ -3,6 +3,7 @@ import './styles/global.css';
 import { useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { BrandMark } from './components/common/Icons';
 import { VirtualKeyboard } from './components/keyboard/VirtualKeyboard';
 import { TopBar } from './components/layout/TopBar';
 import { AboutModal } from './components/modals/AboutModal';
@@ -78,17 +79,9 @@ function AppContent() {
   if (state.ui.isLoading) {
     return (
       <div className="app-container">
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            height: '100%',
-            fontSize: '1.2em',
-            color: 'var(--text-color)',
-          }}
-        >
-          {t('app.loading')}
+        <div className="app-loading">
+          <BrandMark className="app-loading-mark" size={36} />
+          <span>{t('app.loading')}</span>
         </div>
       </div>
     );
