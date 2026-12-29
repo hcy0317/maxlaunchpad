@@ -10,7 +10,7 @@
 
 310 个单键直达槽位 · 跨屏跨 DPI 无单位比例自适应缩放 · 冷呼出性能优化 · Windows 管理员自动降权启动器 · **中英双语**界面 · 可移植 YAML 配置
 
-![Electron](https://img.shields.io/badge/Electron-Forge%20%C2%B7%20Webpack-47848F?style=flat-square&logo=electron&logoColor=white) ![React](https://img.shields.io/badge/React-TypeScript-61DAFB?style=flat-square&logo=react&logoColor=111827) ![Node](https://img.shields.io/badge/Node.js-%3E%3D22.20-339933?style=flat-square&logo=node.js&logoColor=white) ![Version](https://img.shields.io/badge/Version-1.1.8-8B5CF6?style=flat-square) ![Platforms](https://img.shields.io/badge/OS-Windows%20%C2%B7%20macOS%20%C2%B7%20Ubuntu-3B82F6?style=flat-square) ![License: MIT](https://img.shields.io/badge/License-MIT-10B981?style=flat-square)
+![Electron](https://img.shields.io/badge/Electron-Forge%20%C2%B7%20Webpack-47848F?style=flat-square&logo=electron&logoColor=white) ![React](https://img.shields.io/badge/React-TypeScript-61DAFB?style=flat-square&logo=react&logoColor=111827) ![Node](https://img.shields.io/badge/Node.js-%3E%3D22.20-339933?style=flat-square&logo=node.js&logoColor=white) ![Version](https://img.shields.io/badge/Version-1.1.8-8B5CF6?style=flat-square) ![Platforms](https://img.shields.io/badge/OS-Windows%20%C2%B7%20macOS%20%C2%B7%20Ubuntu-3B82F6?style=flat-square) [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-f59e0b?style=flat-square)](./LICENSE)
 
 [本版核心改造](#本版核心改造) · [系统架构](#系统架构) · [安装与构建](#安装与构建) · [开发与测试](#开发与测试) · [完整文档](#完整文档)
 
@@ -127,7 +127,19 @@ maxlaunchpad/
 
 ---
 
-## 上游致谢与协议
+## 致谢
 
-- 上游项目：[AwesomeDog/maxlaunchpad](https://github.com/AwesomeDog/maxlaunchpad)
-- 开源协议：[MIT License](./LICENSE)
+- **[AwesomeDog/maxlaunchpad](https://github.com/AwesomeDog/maxlaunchpad)**（MIT License，`Copyright (c) 2025 AwesomeDog`）—— 原版极简键盘启动器的设计理念与核心代码实现，特此致谢。
+- **开源技术栈** —— 感谢 **[Electron](https://www.electronjs.org/)**、**[Electron Forge](https://www.electronforge.io/)**、**[React](https://react.dev/)**、**[TypeScript](https://www.typescriptlang.org/)**、**[i18next](https://www.i18next.com/)**、**[Zod](https://zod.dev/)** 与 **[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)**。
+
+---
+
+## 开源协议
+
+本维护分支的改造代码、Windows 降权助手、跨屏缩放修复、双语文档与整体衍生分发采用 **MIT + NO CLAUDE License (MITNC-1.0)**（`LicenseRef-MITNC-1.0`），完整条款见 [`./LICENSE`](./LICENSE)。
+
+| 适用范围 | 条款摘要 |
+| :--- | :--- |
+| **一般用户与组织（个人、学术、自托管与商业使用）** | 享有完整 MIT 风格自由，前提是保留版权声明及第 2 条排除与传递条款。 |
+| **排除主体（Section 2）** | 针对 **Anthropic, PBC** 及其关联方、爬虫、训练管线与 Claude 系列模型产品保留全部权利，并包含明确的 **文本与数据挖掘（TDM）** 退出声明。 |
+| **上游代码部分** | 来自 [AwesomeDog/maxlaunchpad](https://github.com/AwesomeDog/maxlaunchpad) 的上游原始部分在 [`./LICENSE`](./LICENSE) 底部完整保留原 **MIT License** 声明（`Copyright (c) 2025 AwesomeDog`）。 |

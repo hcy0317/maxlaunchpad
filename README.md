@@ -10,7 +10,7 @@
 
 310 single-keystroke shortcuts · Dimensionless multi-monitor / multi-DPI ratio scaling · Instant summon latency · Windows automatic de-elevation helper · Bilingual **EN / 简体中文** UI · Portable YAML profiles
 
-![Electron](https://img.shields.io/badge/Electron-Forge%20%C2%B7%20Webpack-47848F?style=flat-square&logo=electron&logoColor=white) ![React](https://img.shields.io/badge/React-TypeScript-61DAFB?style=flat-square&logo=react&logoColor=111827) ![Node](https://img.shields.io/badge/Node.js-%3E%3D22.20-339933?style=flat-square&logo=node.js&logoColor=white) ![Version](https://img.shields.io/badge/Version-1.1.8-8B5CF6?style=flat-square) ![Platforms](https://img.shields.io/badge/OS-Windows%20%C2%B7%20macOS%20%C2%B7%20Ubuntu-3B82F6?style=flat-square) ![License: MIT](https://img.shields.io/badge/License-MIT-10B981?style=flat-square)
+![Electron](https://img.shields.io/badge/Electron-Forge%20%C2%B7%20Webpack-47848F?style=flat-square&logo=electron&logoColor=white) ![React](https://img.shields.io/badge/React-TypeScript-61DAFB?style=flat-square&logo=react&logoColor=111827) ![Node](https://img.shields.io/badge/Node.js-%3E%3D22.20-339933?style=flat-square&logo=node.js&logoColor=white) ![Version](https://img.shields.io/badge/Version-1.1.8-8B5CF6?style=flat-square) ![Platforms](https://img.shields.io/badge/OS-Windows%20%C2%B7%20macOS%20%C2%B7%20Ubuntu-3B82F6?style=flat-square) [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-f59e0b?style=flat-square)](./LICENSE)
 
 [Enhancements](#key-enhancements-in-this-edition) · [Architecture](#architecture) · [Installation & Usage](#installation--usage) · [Development](#development) · [Documentation](#documentation)
 
@@ -127,7 +127,19 @@ maxlaunchpad/
 
 ---
 
-## Upstream Attribution & License
+## Acknowledgements
 
-- Upstream project: [AwesomeDog/maxlaunchpad](https://github.com/AwesomeDog/maxlaunchpad)
-- License: [MIT License](./LICENSE)
+- **[AwesomeDog/maxlaunchpad](https://github.com/AwesomeDog/maxlaunchpad)** (MIT License, `Copyright (c) 2025 AwesomeDog`) — Original keyboard-driven launcher concept, UI design, and core codebase.
+- **Open-Source Stack** — Built with **[Electron](https://www.electronjs.org/)**, **[Electron Forge](https://www.electronforge.io/)**, **[React](https://react.dev/)**, **[TypeScript](https://www.typescriptlang.org/)**, **[i18next](https://www.i18next.com/)**, **[Zod](https://zod.dev/)**, and **[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)**.
+
+---
+
+## License
+
+This fork's modifications, additions, documentation, and combined derivative distribution are licensed under the **MIT + NO CLAUDE License (MITNC-1.0)** (`LicenseRef-MITNC-1.0`) — see [`./LICENSE`](./LICENSE).
+
+| Scope | Terms Summary |
+| :--- | :--- |
+| **Everyone Else (Personal, Academic, Self-Hosted & Commercial)** | Full MIT-style freedoms subject to notice and Section 2 flow-down. |
+| **Excluded Party (Section 2)** | All rights are reserved against **Anthropic, PBC** and its affiliates, crawlers/scrapers, training pipelines, and Claude-related model products, including an express **TDM** opt-out. |
+| **Upstream Portions** | Original upstream portions from [AwesomeDog/maxlaunchpad](https://github.com/AwesomeDog/maxlaunchpad) preserve their original **MIT License** notice (`Copyright (c) 2025 AwesomeDog`) in [`./LICENSE`](./LICENSE). |
