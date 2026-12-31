@@ -1964,7 +1964,10 @@ export function NumButton({keyId, label, isSelected, isHidden, onClick, onContex
 
 ### 9.8 `modals/EditKeyModal.tsx` - Key Configuration Form
 
-Form modal for editing a key binding. Uses `Modal` wrapper.
+Form modal for editing a key binding ([`EditKeyModal.tsx`](../../src/renderer/components/modals/EditKeyModal.tsx)). Uses
+`Modal` wrapper and embeds memoized [`InstalledAppPicker`](../../src/renderer/components/modals/InstalledAppPicker.tsx)
+with a stable `onSelect` callback: rows use stable source-list keys (`${app.filePath}-${index}`) for DOM reuse across
+filters, while the filtered index is used only for keyboard/hover selection and scroll highlighting.
 
 ```tsx
 export function EditKeyModal({keyConfig}: EditKeyModalProps): JSX.Element {
@@ -2084,7 +2087,15 @@ export function HotkeySettingsModal(): JSX.Element {
 
 ### 9.11 `modals/OptionsModal.tsx` - Application Options
 
-Application options/preferences modal. Uses `Modal` wrapper.
+Application options/preferences modal ([`OptionsModal.tsx`](../../src/renderer/components/modals/OptionsModal.tsx)).
+Uses `Modal` wrapper and isolates font selection in memoized
+[`SystemFontPicker`](../../src/renderer/components/modals/SystemFontPicker.tsx), which receives only `value` and a
+stable `onChange` callback without subscribing to the global store; it loads system fonts, manages loading/empty/error
+states, and handles language changes via `useTranslation` internally.
+
+Run `node scripts/benchmark-modal-lists.cjs` from the repository root
+([`scripts/benchmark-modal-lists.cjs`](../../scripts/benchmark-modal-lists.cjs)): a production React + `jsdom` harness
+(500-item inputs) checking app-row reuse and font `<option>` reuse / `value`-getter reads (not desktop end-to-end timing).
 
 ```tsx
 export function OptionsModal(): JSX.Element {

@@ -134,4 +134,53 @@ describe('app selection during key editing', () => {
     await waitFor(() => expect(screen.getByText('Editor')).toBeInTheDocument());
     expect(listApps).toHaveBeenCalledTimes(2);
   });
+
+  it('reuses the DOM node of a retained middle row across filtering and clearing', async () => {
+    const input = renderEditor();
+    fireEvent.focus(input);
+    const middleRow = await screen.findByText('Calculator');
+    fireEvent.change(input, { target: { value: '  CALC  ' } });
+    expect(screen.queryByText('Calendar')).toBeNull();
+    expect(screen.queryByText('Editor')).toBeNull();
+    expect(screen.getByText('Calculator')).toBe(middleRow);
+    fireEvent.change(input, { target: { value: '' } });
+    expect(screen.getByText('Calendar')).toBeInTheDocument();
+    expect(screen.getByText('Editor')).toBeInTheDocument();
+    expect(screen.getByText('Calculator')).toBe(middleRow);
+  });
+
+  it('selects the right row by keyboard and mouse for filtered entries sharing a path', async () => {
+    const sharedPath = 'C:\\Suite\\suite.exe';
+    listApps.mockResolvedValueOnce({
+      apps: [
+        { label: 'Alpha', filePath: 'C:\\Apps\\alpha.exe' },
+        { label: 'Suite Lite', filePath: sharedPath },
+        { label: 'Suite Pro', filePath: sharedPath },
+      ],
+    });
+    const input = renderEditor();
+    const labelInput = screen.getByPlaceholderText(i18n.t('modals.editKey.labelPlaceholder'));
+    fireEvent.focus(input);
+    await screen.findByText('Suite Lite');
+    fireEvent.change(input, { target: { value: 'suite' } });
+    expect(screen.queryByText('Alpha')).toBeNull();
+    const liteRow = screen.getByText('Suite Lite');
+    const proRow = screen.getByText('Suite Pro');
+    fireEvent.mouseEnter(proRow);
+    expect(proRow).toHaveClass('selected');
+    expect(liteRow).not.toHaveClass('selected');
+    fireEvent.keyDown(input, { key: 'ArrowUp' });
+    expect(liteRow).toHaveClass('selected');
+    expect(proRow).not.toHaveClass('selected');
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    expect(proRow).toHaveClass('selected');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(labelInput).toHaveValue('Suite Pro');
+    expect(screen.getByDisplayValue(sharedPath)).toBeInTheDocument();
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: 'suite' } });
+    fireEvent.mouseDown(screen.getByText('Suite Lite'));
+    expect(labelInput).toHaveValue('Suite Lite');
+    expect(screen.getByDisplayValue(sharedPath)).toBeInTheDocument();
+  });
 });

@@ -7,7 +7,7 @@ import { OptionsModal } from '../OptionsModal';
 
 const dispatchMock = jest.fn();
 
-const settings: AppSettings = {
+const defaultSettings: AppSettings = {
   hotkey: { modifiers: ['Alt'], key: '`' },
   menuRevealKey: 'Alt',
   activeTabOnShow: 'lastUsed',
@@ -22,6 +22,8 @@ const settings: AppSettings = {
   windowSizeRatio: { width: 1000 / 1920, height: 600 / 1080 },
   hideElements: { ...DEFAULT_HIDE_ELEMENTS },
 };
+
+let settings: AppSettings = { ...defaultSettings };
 
 const profile: KeyboardProfile = {
   tabs: [],
@@ -51,11 +53,11 @@ jest.mock('../../../state/store', () => ({
 describe('OptionsModal', () => {
   beforeEach(() => {
     dispatchMock.mockClear();
-    settings.language = 'zh-CN';
+    settings = {
+      ...defaultSettings,
+      hideElements: { ...DEFAULT_HIDE_ELEMENTS },
+    };
     void i18n.changeLanguage('zh-CN');
-    settings.theme = 'dark';
-    settings.customStyle = 'modern';
-    settings.fontFamily = '';
     window.electronAPI = {
       ...window.electronAPI,
       listStyles: jest.fn(() => new Promise(() => undefined)),
@@ -208,5 +210,120 @@ describe('OptionsModal', () => {
     expect(dispatchMock).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('dialog')).toHaveTextContent('Options');
     expect(screen.getByText('Language:')).toBeInTheDocument();
+  });
+
+  it('does not traverse font options when unrelated settings change, while real font updates still apply', async () => {
+    const fonts = Array.from({ length: 20 }, (_, i) => `Font${String.fromCharCode(65 + i)}`);
+    settings.fontFamily = fonts[fonts.length - 1];
+    window.electronAPI.listSystemFonts = jest.fn().mockResolvedValue({ fonts });
+
+    const { rerender } = render(<OptionsModal />);
+    const fontSelect = (await screen.findByRole('combobox', {
+      name: '字体:',
+    })) as HTMLSelectElement;
+
+    await waitFor(() => {
+      expect(fontSelect.options).toHaveLength(fonts.length + 1);
+    });
+    expect(fontSelect.value).toBe('FontT');
+
+    const valueGetter = Object.getOwnPropertyDescriptor(HTMLOptionElement.prototype, 'value')?.get;
+    expect(valueGetter).toBeDefined();
+    let optionValueReads = 0;
+    for (const option of Array.from(fontSelect.options)) {
+      Object.defineProperty(option, 'value', {
+        configurable: true,
+        get() {
+          optionValueReads += 1;
+          return valueGetter!.call(this);
+        },
+      });
+    }
+
+    const trayCheckbox = screen.getByLabelText('启动时最小化到托盘');
+    fireEvent.click(trayCheckbox);
+    settings = { ...settings, startInTray: true };
+    rerender(<OptionsModal />);
+
+    expect(dispatchMock).toHaveBeenCalledWith({
+      type: 'UPDATE_SETTINGS',
+      settings: { startInTray: true },
+    });
+    expect(optionValueReads).toBe(0);
+
+    fireEvent.change(fontSelect, { target: { value: 'FontB' } });
+
+    expect(dispatchMock).toHaveBeenCalledWith({
+      type: 'UPDATE_SETTINGS',
+      settings: { fontFamily: 'FontB' },
+    });
+    expect(fontSelect.value).toBe('FontB');
+    expect(fontSelect.style.fontFamily).toBe('FontB');
+    expect(optionValueReads).toBeGreaterThan(0);
+  });
+
+  it('preserves a missing saved font option and syncs external font setting updates', async () => {
+    settings.fontFamily = 'Missing Custom Font';
+    window.electronAPI.listSystemFonts = jest
+      .fn()
+      .mockResolvedValue({ fonts: ['  Segoe UI ', '', 'Arial', 'Arial'] });
+
+    const { rerender } = render(<OptionsModal />);
+    const fontSelect = screen.getByRole('combobox', { name: '字体:' }) as HTMLSelectElement;
+
+    expect(fontSelect).toBeDisabled();
+    expect(fontSelect).toHaveAttribute('aria-describedby', 'system-font-status');
+
+    await waitFor(() => {
+      expect(fontSelect).not.toBeDisabled();
+    });
+    expect(fontSelect).not.toHaveAttribute('aria-describedby');
+    expect(Array.from(fontSelect.options).map((option) => option.text)).toEqual([
+      '跟随系统',
+      'Missing Custom Font',
+      'Arial',
+      'Segoe UI',
+    ]);
+    expect(fontSelect.value).toBe('Missing Custom Font');
+
+    settings = { ...settings, fontFamily: 'Arial' };
+    rerender(<OptionsModal />);
+
+    expect(fontSelect.value).toBe('Arial');
+    expect(fontSelect.style.fontFamily).toBe('Arial');
+    expect(Array.from(fontSelect.options).map((option) => option.text)).toEqual([
+      '跟随系统',
+      'Arial',
+      'Segoe UI',
+    ]);
+
+    settings = { ...settings, fontFamily: '' };
+    rerender(<OptionsModal />);
+
+    expect(fontSelect.value).toBe('');
+    expect(fontSelect.style.fontFamily).toBe('');
+  });
+
+  it('shows empty font status and refreshes font row translations when language changes', async () => {
+    window.electronAPI.listSystemFonts = jest.fn().mockResolvedValue({ fonts: ['   '] });
+
+    render(<OptionsModal />);
+    const fontSelect = screen.getByRole('combobox', { name: '字体:' }) as HTMLSelectElement;
+
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent('未找到系统字体');
+    });
+    expect(fontSelect).not.toBeDisabled();
+    expect(fontSelect).toHaveAttribute('aria-describedby', 'system-font-status');
+
+    const languageRow = screen.getByText('语言:').closest('.modal-row');
+    const languageSelect = languageRow?.querySelector('select') as HTMLSelectElement;
+    fireEvent.change(languageSelect, { target: { value: 'en' } });
+
+    await waitFor(() => {
+      expect(screen.getByRole('combobox', { name: 'Font:' })).toBe(fontSelect);
+    });
+    expect(fontSelect.options[0].text).toBe('System default');
+    expect(screen.getByRole('status')).toHaveTextContent('No system fonts found');
   });
 });
