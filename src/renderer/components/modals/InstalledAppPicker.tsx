@@ -56,18 +56,23 @@ export const InstalledAppPicker = memo(function InstalledAppPicker({
     [onSelect],
   );
 
+  const entries = useMemo(
+    () => apps.map((app, index) => ({ app, key: `${app.filePath}-${index}` })),
+    [apps],
+  );
+
   const matches = useMemo(() => {
     const search = query.trim().toLowerCase();
-    return search ? apps.filter((app) => app.label.toLowerCase().includes(search)) : apps;
-  }, [apps, query]);
+    return search ? entries.filter(({ app }) => app.label.toLowerCase().includes(search)) : entries;
+  }, [entries, query]);
 
   // Keep the list stable while navigating. Only the old and new highlights change.
   const items = useMemo(
     () =>
       open &&
-      matches.map((app, index) => (
+      matches.map(({ app, key }, index) => (
         <div
-          key={`${app.filePath}-${index}`}
+          key={key}
           className="dropdown-item"
           onMouseDown={() => choose(app)}
           onMouseEnter={() => setSelected(index)}
@@ -105,7 +110,7 @@ export const InstalledAppPicker = memo(function InstalledAppPicker({
       });
     } else if (event.key === 'Enter' && matches[selected]) {
       event.preventDefault();
-      choose(matches[selected]);
+      choose(matches[selected].app);
     }
   };
 
